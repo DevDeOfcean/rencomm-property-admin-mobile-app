@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../core/utils/permission_helper.dart';
 import '../../blocs/department/department_bloc.dart';
 import '../../blocs/department/department_event.dart';
 import '../../blocs/department/department_state.dart';
@@ -27,7 +28,10 @@ class _DepartmentsPageState extends State<DepartmentsPage> {
   void initState() {
     super.initState();
     _departmentBloc = context.read<DepartmentBloc>()..add(LoadDepartments());
-    _staffBloc = context.read<StaffBloc>()..add(const LoadStaff());
+    _staffBloc = context.read<StaffBloc>();
+    if (PermissionHelper.hasPermission(context, 'view_staffs')) {
+      _staffBloc.add(const LoadStaff());
+    }
   }
 
   @override
@@ -43,7 +47,9 @@ class _DepartmentsPageState extends State<DepartmentsPage> {
     if (lower.contains('clean')) return Icons.cleaning_services_rounded;
     if (lower.contains('paint')) return Icons.format_paint_rounded;
     if (lower.contains('secur')) return Icons.security_rounded;
-    if (lower.contains('hvac') || lower.contains('ac') || lower.contains('air')) {
+    if (lower.contains('hvac') ||
+        lower.contains('ac') ||
+        lower.contains('air')) {
       return Icons.ac_unit_rounded;
     }
     if (lower.contains('garden') || lower.contains('landscap')) {
@@ -52,16 +58,19 @@ class _DepartmentsPageState extends State<DepartmentsPage> {
     return Icons.business_rounded;
   }
 
-  void _showCreateEditDialog({DepartmentModel? dept, List<UserModel>? staffList}) {
+  void _showCreateEditDialog(
+      {DepartmentModel? dept, List<UserModel>? staffList}) {
     final nameController = TextEditingController(text: dept?.name);
-    final descriptionController = TextEditingController(text: dept?.description);
+    final descriptionController =
+        TextEditingController(text: dept?.description);
     String? selectedStaffId;
 
     showDialog(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Text(
             dept == null ? 'Create Department' : 'Edit Department',
             style: GoogleFonts.montserrat(fontWeight: FontWeight.bold),
@@ -88,11 +97,17 @@ class _DepartmentsPageState extends State<DepartmentsPage> {
                 ),
               ),
               const SizedBox(height: 16),
-              if (staffList != null && staffList.isNotEmpty)
+              if (PermissionHelper.hasAllPermissions(context, const [
+                    'view_staffs',
+                    'edit_staffs',
+                    'view_roles',
+                  ]) &&
+                  staffList != null &&
+                  staffList.isNotEmpty)
                 DropdownButtonFormField<String>(
                   initialValue: selectedStaffId,
                   decoration: const InputDecoration(
-                    labelText: 'Assign Staff Member',
+                    labelText: 'Assign Staff Member (Optional)',
                     prefixIcon: Icon(Icons.person_add_outlined),
                     border: OutlineInputBorder(),
                   ),
@@ -126,7 +141,8 @@ class _DepartmentsPageState extends State<DepartmentsPage> {
                 final desc = descriptionController.text.trim();
                 if (name.isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Department name is required')),
+                    const SnackBar(
+                        content: Text('Department name is required')),
                   );
                   return;
                 }
@@ -143,8 +159,24 @@ class _DepartmentsPageState extends State<DepartmentsPage> {
                 }
 
                 if (selectedStaffId != null) {
-                  _staffBloc.add(
-                      UpdateStaff(selectedStaffId!, {'department': name}));
+                  final selectedStaff = staffList?.firstWhere(
+                    (staff) => staff.id == selectedStaffId,
+                  );
+                  if (selectedStaff != null) {
+                    final departments =
+                        List<String>.from(selectedStaff.departments);
+                    if (dept != null) {
+                      final oldDepartmentIndex = departments.indexOf(dept.name);
+                      if (oldDepartmentIndex >= 0) {
+                        departments[oldDepartmentIndex] = name;
+                      }
+                    }
+                    if (!departments.contains(name)) departments.add(name);
+                    _staffBloc.add(UpdateStaff(
+                      selectedStaffId!,
+                      {'departments': departments},
+                    ));
+                  }
                 }
 
                 Navigator.pop(dialogContext);
@@ -192,7 +224,9 @@ class _DepartmentsPageState extends State<DepartmentsPage> {
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: () => _showCreateEditDialog(dept: dept, staffList: staffList),
+          onTap: PermissionHelper.hasPermission(context, 'manage_departments')
+              ? () => _showCreateEditDialog(dept: dept, staffList: staffList)
+              : null,
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
@@ -280,10 +314,16 @@ class _DepartmentsPageState extends State<DepartmentsPage> {
 
                 // Action Menu
                 AppEntityActionMenu(
-                  onEdit: () =>
-                      _showCreateEditDialog(dept: dept, staffList: staffList),
+                  onEdit: PermissionHelper.hasPermission(
+                          context, 'manage_departments')
+                      ? () => _showCreateEditDialog(
+                          dept: dept, staffList: staffList)
+                      : null,
                   editLabel: 'Edit Department',
-                  onDelete: () => _confirmDelete(dept),
+                  onDelete: PermissionHelper.hasPermission(
+                          context, 'manage_departments')
+                      ? () => _confirmDelete(dept)
+                      : null,
                   deleteLabel: 'Delete Department',
                 ),
               ],
@@ -321,7 +361,8 @@ class _DepartmentsPageState extends State<DepartmentsPage> {
           }
           if (state is DepartmentError) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(state.message), backgroundColor: Colors.red),
+              SnackBar(
+                  content: Text(state.message), backgroundColor: Colors.red),
             );
           }
         },
@@ -393,11 +434,15 @@ class _DepartmentsPageState extends State<DepartmentsPage> {
                   elevation: 0,
                   iconTheme: const IconThemeData(color: Colors.black87),
                 ),
-                floatingActionButton: FloatingActionButton(
-                  onPressed: () => _showCreateEditDialog(staffList: staffList),
-                  backgroundColor: Colors.blue,
-                  child: const Icon(Icons.add, color: Colors.white),
-                ),
+                floatingActionButton: PermissionHelper.hasPermission(
+                        context, 'manage_departments')
+                    ? FloatingActionButton(
+                        onPressed: () =>
+                            _showCreateEditDialog(staffList: staffList),
+                        backgroundColor: Colors.blue,
+                        child: const Icon(Icons.add, color: Colors.white),
+                      )
+                    : null,
                 body: Column(
                   children: [
                     // Top Search Bar

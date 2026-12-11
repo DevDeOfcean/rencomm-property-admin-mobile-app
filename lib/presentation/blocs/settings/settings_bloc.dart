@@ -14,14 +14,6 @@ abstract class SettingsEvent extends Equatable {
   List<Object> get props => [];
 }
 
-class SettingsThemeChanged extends SettingsEvent {
-  final ThemeMode themeMode;
-  const SettingsThemeChanged(this.themeMode);
-
-  @override
-  List<Object> get props => [themeMode];
-}
-
 class SettingsLanguageChanged extends SettingsEvent {
   final Locale locale;
   const SettingsLanguageChanged(this.locale);
@@ -42,30 +34,26 @@ class SettingsLoad extends SettingsEvent {}
 
 // State
 class SettingsState extends Equatable {
-  final ThemeMode themeMode;
   final Locale? locale;
   final CountryConfig country;
 
   const SettingsState({
-    this.themeMode = ThemeMode.light,
     this.locale,
     this.country = CountryConfig.defaultCountry,
   });
 
   SettingsState copyWith({
-    ThemeMode? themeMode,
     Locale? locale,
     CountryConfig? country,
   }) {
     return SettingsState(
-      themeMode: themeMode ?? this.themeMode,
       locale: locale ?? this.locale,
       country: country ?? this.country,
     );
   }
 
   @override
-  List<Object?> get props => [themeMode, locale, country];
+  List<Object?> get props => [locale, country];
 }
 
 // Bloc
@@ -76,7 +64,6 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       : _settingsRepository = settingsRepository,
         super(const SettingsState()) {
     on<SettingsLoad>(_onLoad);
-    on<SettingsThemeChanged>(_onThemeChanged);
     on<SettingsLanguageChanged>(_onLanguageChanged);
     on<SettingsCountryChanged>(_onCountryChanged);
     // Load saved settings on initialization
@@ -88,13 +75,11 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     final locale = savedLocaleCode != null ? Locale(savedLocaleCode) : null;
 
     final prefs = await SharedPreferences.getInstance();
-    final isDark = prefs.getBool('isDark') ?? false;
     final cachedCountryCode = prefs.getString('selected_country_code') ?? 'QA';
     final country = CountryConfig.fromCode(cachedCountryCode);
 
     emit(state.copyWith(
       locale: locale,
-      themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
       country: country,
     ));
 
@@ -125,13 +110,6 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         // Safe fallback to locally stored settings
       }
     }
-  }
-
-  Future<void> _onThemeChanged(
-      SettingsThemeChanged event, Emitter<SettingsState> emit) async {
-    emit(state.copyWith(themeMode: event.themeMode));
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('isDark', event.themeMode == ThemeMode.dark);
   }
 
   Future<void> _onLanguageChanged(

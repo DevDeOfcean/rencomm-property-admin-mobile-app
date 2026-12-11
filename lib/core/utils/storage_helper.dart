@@ -57,10 +57,46 @@ class StorageHelper {
     await prefs.remove('user');
   }
 
+  static Future<void> savePendingSetupToken(String token) async {
+    await _storage.write(key: 'pendingSetupToken', value: token.trim());
+  }
+
+  static Future<String?> getPendingSetupToken() async {
+    return _storage.read(key: 'pendingSetupToken');
+  }
+
+  static Future<void> deletePendingSetupToken() async {
+    await _storage.delete(key: 'pendingSetupToken');
+  }
+
+  static Future<void> savePendingProfile(Map<String, dynamic> profile) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('pendingProfile', jsonEncode(profile));
+  }
+
+  static Future<Map<String, dynamic>?> getPendingProfile() async {
+    final prefs = await SharedPreferences.getInstance();
+    final profile = prefs.getString('pendingProfile');
+    if (profile == null) return null;
+    final decoded = jsonDecode(profile);
+    return decoded is Map<String, dynamic> ? decoded : null;
+  }
+
+  static Future<void> deletePendingProfile() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('pendingProfile');
+  }
+
+  static Future<void> clearPendingRegistration() async {
+    await deletePendingSetupToken();
+    await deletePendingProfile();
+  }
+
   // Clear all data
   static Future<void> clearAll() async {
     await deleteToken();
     await deleteRefreshToken();
     await deleteUser();
+    await clearPendingRegistration();
   }
 }

@@ -17,31 +17,34 @@ class AuthRepositoryImpl implements AuthRepository {
   AuthRepositoryImpl(this._apiClient);
 
   @override
-  Future<Either<Failure, User>> register(String name, String email, String password, String? phone) async {
+  Future<Either<Failure, User>> register(
+    String name,
+    String email,
+    String password,
+    String? phone,
+    String companyName,
+  ) async {
     try {
       final response = await _apiClient.dio.post(
-        ApiConstants.register,
+        ApiConstants.propertyAdminRegister,
         data: {
           'name': name,
           'email': email,
           'password': password,
           if (phone != null) 'phone': phone,
-          'role': 'admin', // For property admin app, they register as admin
+          'companyName': companyName,
         },
       );
 
       if (response.statusCode == 201 && response.data['success'] == true) {
-        final token = response.data['accessToken'];
-        final refreshToken = response.data['refreshToken'];
+        await StorageHelper.savePendingSetupToken(response.data['setupToken']);
+        await StorageHelper.deleteToken();
+        await StorageHelper.deleteRefreshToken();
         final userModel = UserModel.fromJson(response.data['user']);
         final user = _mapModelToEntity(userModel);
-
-        // Save token and user
-        await StorageHelper.saveToken(token);
-        if (refreshToken != null) {
-          await StorageHelper.saveRefreshToken(refreshToken);
-        }
-        await StorageHelper.saveUser(userModel);
+        await StorageHelper.savePendingProfile(
+          Map<String, dynamic>.from(response.data['user']),
+        );
 
         return Right(user);
       } else {
@@ -65,7 +68,7 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<Either<Failure, User>> login(String email, String password) async {
     try {
       final response = await _apiClient.dio.post(
-        ApiConstants.login,
+        ApiConstants.propertyAdminLogin,
         data: {
           'email': email,
           'password': password,
@@ -98,13 +101,72 @@ class AuthRepositoryImpl implements AuthRepository {
       }
     } on DioException catch (e) {
       if (e.response != null) {
+        final responseData = Map<String, dynamic>.from(e.response?.data ?? {});
+        if (responseData['code'] == 'SUBSCRIPTION_REQUIRED') {
+          final setupToken = responseData['setupToken']?.toString();
+          if (setupToken != null && setupToken.isNotEmpty) {
+            await StorageHelper.deleteToken();
+            await StorageHelper.deleteRefreshToken();
+            await StorageHelper.savePendingSetupToken(setupToken);
+            if (responseData['user'] is Map) {
+              await StorageHelper.savePendingProfile(
+                Map<String, dynamic>.from(responseData['user']),
+              );
+            }
+          }
+          return Left(SubscriptionRequiredFailure(
+            responseData['message']?.toString() ??
+                'Subscribe to a plan before signing in.',
+          ));
+        }
         return Left(ServerFailure(
-          e.response?.data['message'] ?? 'Login failed',
+          responseData['message'] ?? 'Login failed',
         ));
       } else {
         return const Left(
             NetworkFailure('Network error. Please check your connection.'));
       }
+    } catch (e) {
+      return Left(ServerFailure(e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Failure, User>> updatePendingRegistration({
+    required String name,
+    required String email,
+    required String phone,
+    required String companyName,
+    required String password,
+  }) async {
+    try {
+      final setupToken = await StorageHelper.getPendingSetupToken();
+      if (setupToken == null || setupToken.isEmpty) {
+        return const Left(AuthenticationFailure(
+          'Registration session expired. Sign in again to continue.',
+        ));
+      }
+      final response = await _apiClient.dio.put(
+        ApiConstants.pendingPropertyAdmin,
+        data: {
+          'name': name,
+          'email': email,
+          'phone': phone,
+          'companyName': companyName,
+          if (password.isNotEmpty) 'password': password,
+        },
+        options: Options(
+          headers: {'Authorization': 'Bearer $setupToken'},
+        ),
+      );
+      final profile = Map<String, dynamic>.from(response.data['user']);
+      await StorageHelper.savePendingProfile(profile);
+      return Right(_mapModelToEntity(UserModel.fromJson(profile)));
+    } on DioException catch (e) {
+      final data = Map<String, dynamic>.from(e.response?.data ?? {});
+      return Left(ServerFailure(
+        data['message']?.toString() ?? 'Unable to update registration.',
+      ));
     } catch (e) {
       return Left(ServerFailure(e.toString()));
     }

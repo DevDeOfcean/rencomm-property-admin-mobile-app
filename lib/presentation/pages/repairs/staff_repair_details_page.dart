@@ -8,10 +8,12 @@ import 'package:cached_network_image/cached_network_image.dart';
 
 import '../../../core/constants/api_constants.dart';
 import '../../../core/models/repair_model.dart';
+import '../../../core/utils/permission_helper.dart';
 import '../../blocs/repair/repair_bloc.dart';
 import '../../blocs/repair/repair_event.dart';
 import '../../blocs/repair/repair_state.dart';
 import '../../widgets/image_picker_modal.dart';
+import '../../widgets/property_media_widgets.dart';
 
 class StaffRepairDetailsPage extends StatefulWidget {
   final RepairModel repair;
@@ -58,6 +60,7 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
         return const Color(0xFF2563EB);
       case 'rejected':
       case 'cancelled':
+      case 'timed out':
         return const Color(0xFFEF4444);
       case 'pending':
       default:
@@ -68,6 +71,7 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
   Color _getPriorityColor(String priority) {
     switch (priority.toLowerCase()) {
       case 'high':
+      case 'critical':
       case 'urgent':
         return const Color(0xFFEF4444);
       case 'medium':
@@ -82,9 +86,16 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
   Future<void> _pickProofImages() async {
     final picked = await ImagePickerModal.show(context);
     if (picked != null && picked.isNotEmpty) {
+      final remaining = 5 - _proofFiles.length;
       setState(() {
-        _proofFiles.addAll(picked);
+        _proofFiles.addAll(picked.take(remaining));
       });
+      if (picked.length > remaining && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('A maximum of 5 proof files is allowed.')),
+        );
+      }
     }
   }
 
@@ -95,14 +106,17 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
   }
 
   String _formatImageUrl(String url) {
-    if (url.startsWith('data:image') || url.startsWith('http://') || url.startsWith('https://')) {
+    if (url.startsWith('data:image') ||
+        url.startsWith('http://') ||
+        url.startsWith('https://')) {
       return url;
     }
     final cleanBase = ApiConstants.baseUrl.replaceAll('/api', '');
     return '$cleanBase${url.startsWith('/') ? '' : '/'}$url';
   }
 
-  Widget _buildImage(String url, {double? width, double? height, BoxFit fit = BoxFit.cover}) {
+  Widget _buildImage(String url,
+      {double? width, double? height, BoxFit fit = BoxFit.cover}) {
     if (url.startsWith('data:image')) {
       try {
         final base64Data = url.split(',').last;
@@ -167,17 +181,25 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
             elevation: 0,
           ),
           body: Center(
-            child: InteractiveViewer(
-              child: imageUrl.startsWith('data:image')
-                  ? Image.memory(base64Decode(imageUrl.split(',').last))
-                  : CachedNetworkImage(
-                      imageUrl: _formatImageUrl(imageUrl),
-                      placeholder: (context, url) =>
-                          const Center(child: CircularProgressIndicator(color: Colors.white)),
-                      errorWidget: (context, url, error) =>
-                          const Icon(Icons.broken_image, color: Colors.white, size: 48),
-                    ),
-            ),
+            child: isVideoMedia(imageUrl)
+                ? PropertyVideoPlayer(source: _formatImageUrl(imageUrl))
+                : InteractiveViewer(
+                    child: imageUrl.startsWith('data:image')
+                        ? Image.memory(base64Decode(imageUrl.split(',').last))
+                        : CachedNetworkImage(
+                            imageUrl: _formatImageUrl(imageUrl),
+                            placeholder: (context, url) => const Center(
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                              ),
+                            ),
+                            errorWidget: (context, url, error) => const Icon(
+                              Icons.broken_image,
+                              color: Colors.white,
+                              size: 48,
+                            ),
+                          ),
+                  ),
           ),
         ),
       ),
@@ -188,7 +210,7 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
     if (_proofFiles.isEmpty && _notesController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please upload at least 1 proof photo or enter resolution notes.'),
+          content: Text('Please upload proof media or enter resolution notes.'),
           backgroundColor: Colors.orange,
         ),
       );
@@ -197,23 +219,12 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
 
     setState(() => _isSubmitting = true);
 
-    // Convert picked files into base64 or upload paths
-    List<String> completionImages = [];
-    for (var file in _proofFiles) {
-      try {
-        final bytes = file.readAsBytesSync();
-        final ext = file.path.split('.').last.toLowerCase();
-        final mime = ext == 'png' ? 'image/png' : 'image/jpeg';
-        final base64String = 'data:$mime;base64,${base64Encode(bytes)}';
-        completionImages.add(base64String);
-      } catch (_) {}
-    }
-
     context.read<RepairBloc>().add(
           ResolveRepairRequest(
             _repair.id,
             status: 'Resolved',
-            completionImages: completionImages.isNotEmpty ? completionImages : null,
+            completionMedia:
+                _proofFiles.isNotEmpty ? List<File>.from(_proofFiles) : null,
             completionNotes: _notesController.text.trim().isNotEmpty
                 ? _notesController.text.trim()
                 : null,
@@ -263,7 +274,8 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
           backgroundColor: Colors.white,
           elevation: 0,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, color: Color(0xFF1E293B), size: 20),
+            icon: const Icon(Icons.arrow_back_ios_new,
+                color: Color(0xFF1E293B), size: 20),
             onPressed: () => Navigator.pop(context),
           ),
           title: Text(
@@ -330,7 +342,8 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                           ),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
                             color: priorityColor.withOpacity(0.12),
                             borderRadius: BorderRadius.circular(8),
@@ -377,7 +390,8 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.apartment_rounded, color: Color(0xFF2F92D0), size: 26),
+                    const Icon(Icons.apartment_rounded,
+                        color: Color(0xFF2F92D0), size: 26),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
@@ -393,7 +407,9 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            _repair.roomNumber != null ? 'Unit / Room: ${_repair.roomNumber}' : 'General Area',
+                            _repair.roomNumber != null
+                                ? 'Unit / Room: ${_repair.roomNumber}'
+                                : 'General Area',
                             style: GoogleFonts.montserrat(
                               fontSize: 13,
                               color: const Color(0xFF64748B),
@@ -424,7 +440,8 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.person_rounded, color: Color(0xFF10B981), size: 26),
+                    const Icon(Icons.person_rounded,
+                        color: Color(0xFF10B981), size: 26),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
@@ -453,7 +470,8 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                         _repair.customerPhone!.trim().isNotEmpty &&
                         _repair.customerPhone != 'N/A')
                       IconButton(
-                        icon: const Icon(Icons.phone_in_talk_rounded, color: Color(0xFF10B981)),
+                        icon: const Icon(Icons.phone_in_talk_rounded,
+                            color: Color(0xFF10B981)),
                         onPressed: () => _makePhoneCall(_repair.customerPhone!),
                         tooltip: 'Call Tenant',
                       ),
@@ -462,7 +480,7 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
               ),
               const SizedBox(height: 16),
 
-              // Issue Description & Initial Photos
+              // Issue description and reported media
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -489,7 +507,8 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      _repair.description != null && _repair.description!.trim().isNotEmpty
+                      _repair.description != null &&
+                              _repair.description!.trim().isNotEmpty
                           ? _repair.description!
                           : 'No detailed description provided by tenant.',
                       style: GoogleFonts.montserrat(
@@ -501,7 +520,7 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                     if (_repair.images.isNotEmpty) ...[
                       const SizedBox(height: 16),
                       Text(
-                        'Reported Photos (${_repair.images.length})',
+                        'Reported Media (${_repair.images.length})',
                         style: GoogleFonts.montserrat(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -514,36 +533,19 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           itemCount: _repair.images.length,
-                          separatorBuilder: (context, index) => const SizedBox(width: 10),
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(width: 10),
                           itemBuilder: (context, index) {
                             final imgUrl = _repair.images[index];
                             return GestureDetector(
-                              onTap: () => _openFullScreenImage(context, imgUrl),
+                              onTap: () =>
+                                  _openFullScreenImage(context, imgUrl),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(10),
-                                child: CachedNetworkImage(
-                                  imageUrl: _formatImageUrl(imgUrl),
+                                child: _buildMediaThumbnail(
+                                  imgUrl,
                                   width: 90,
                                   height: 90,
-                                  fit: BoxFit.cover,
-                                  placeholder: (context, url) => Container(
-                                    width: 90,
-                                    height: 90,
-                                    color: Colors.grey[200],
-                                    child: const Center(
-                                      child: SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      ),
-                                    ),
-                                  ),
-                                  errorWidget: (context, url, error) => Container(
-                                    width: 90,
-                                    height: 90,
-                                    color: Colors.grey[200],
-                                    child: const Icon(Icons.broken_image, color: Colors.grey),
-                                  ),
                                 ),
                               ),
                             );
@@ -571,7 +573,8 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.check_circle_rounded, color: Color(0xFF10B981), size: 22),
+                          const Icon(Icons.check_circle_rounded,
+                              color: Color(0xFF10B981), size: 22),
                           const SizedBox(width: 8),
                           Text(
                             'Task Completed',
@@ -587,7 +590,8 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                         const SizedBox(height: 4),
                         Text(
                           'Resolved at: ${_repair.resolvedAt}',
-                          style: GoogleFonts.montserrat(fontSize: 12, color: const Color(0xFF64748B)),
+                          style: GoogleFonts.montserrat(
+                              fontSize: 12, color: const Color(0xFF64748B)),
                         ),
                       ],
                       if (_repair.completionNotes != null &&
@@ -604,13 +608,14 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                         const SizedBox(height: 4),
                         Text(
                           _repair.completionNotes!,
-                          style: GoogleFonts.montserrat(fontSize: 13, color: const Color(0xFF475569)),
+                          style: GoogleFonts.montserrat(
+                              fontSize: 13, color: const Color(0xFF475569)),
                         ),
                       ],
                       if (_repair.completionImages.isNotEmpty) ...[
                         const SizedBox(height: 14),
                         Text(
-                          'Proof Photos (${_repair.completionImages.length}):',
+                          'Work Proof Media (${_repair.completionImages.length}):',
                           style: GoogleFonts.montserrat(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
@@ -623,14 +628,17 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             itemCount: _repair.completionImages.length,
-                            separatorBuilder: (context, index) => const SizedBox(width: 10),
+                            separatorBuilder: (context, index) =>
+                                const SizedBox(width: 10),
                             itemBuilder: (context, index) {
                               final imgUrl = _repair.completionImages[index];
                               return GestureDetector(
-                                onTap: () => _openFullScreenImage(context, imgUrl),
+                                onTap: () =>
+                                    _openFullScreenImage(context, imgUrl),
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(10),
-                                  child: _buildImage(imgUrl, width: 90, height: 90),
+                                  child: _buildMediaThumbnail(imgUrl,
+                                      width: 90, height: 90),
                                 ),
                               );
                             },
@@ -640,7 +648,8 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                     ],
                   ),
                 ),
-              ] else if (_repair.status.toLowerCase() == 'pending') ...[
+              ] else if (_repair.status.toLowerCase() == 'pending' &&
+                  PermissionHelper.hasPermission(context, 'edit_repairs')) ...[
                 // Pending: Button to Start Work
                 ElevatedButton.icon(
                   onPressed: () {
@@ -673,19 +682,23 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                       );
                     });
                   },
-                  icon: const Icon(Icons.play_arrow_rounded, color: Colors.white),
+                  icon:
+                      const Icon(Icons.play_arrow_rounded, color: Colors.white),
                   label: Text(
                     'Accept & Start Work',
-                    style: GoogleFonts.montserrat(fontSize: 15, fontWeight: FontWeight.bold),
+                    style: GoogleFonts.montserrat(
+                        fontSize: 15, fontWeight: FontWeight.bold),
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF2563EB),
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
-              ] else ...[
+              ] else if (_repair.status.toLowerCase() == 'in progress' &&
+                  PermissionHelper.hasPermission(context, 'edit_repairs')) ...[
                 // In Progress: Resolution & Proof Upload Form
                 Container(
                   padding: const EdgeInsets.all(18),
@@ -712,7 +725,8 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                               color: const Color(0xFF10B981).withOpacity(0.12),
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(Icons.camera_alt_rounded, color: Color(0xFF10B981), size: 20),
+                            child: const Icon(Icons.camera_alt_rounded,
+                                color: Color(0xFF10B981), size: 20),
                           ),
                           const SizedBox(width: 10),
                           Text(
@@ -727,7 +741,7 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Take a photo of the completed repair so the property admin and tenant can inspect the solved work.',
+                        'Upload a photo or video of the completed repair so the property admin and tenant can inspect the work.',
                         style: GoogleFonts.montserrat(
                           fontSize: 13,
                           color: const Color(0xFF64748B),
@@ -736,24 +750,27 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                       ),
                       const SizedBox(height: 16),
 
-                      // Proof photos preview grid
+                      // Proof media preview
                       if (_proofFiles.isNotEmpty) ...[
                         SizedBox(
                           height: 100,
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             itemCount: _proofFiles.length,
-                            separatorBuilder: (context, index) => const SizedBox(width: 10),
+                            separatorBuilder: (context, index) =>
+                                const SizedBox(width: 10),
                             itemBuilder: (context, index) {
                               return Stack(
                                 children: [
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(12),
-                                    child: Image.file(
-                                      _proofFiles[index],
+                                    child: SizedBox(
                                       width: 100,
                                       height: 100,
-                                      fit: BoxFit.cover,
+                                      child: PropertyMediaThumbnail(
+                                        source: _proofFiles[index].path,
+                                        isLocalFile: true,
+                                      ),
                                     ),
                                   ),
                                   Positioned(
@@ -767,7 +784,8 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                                           color: Colors.red,
                                           shape: BoxShape.circle,
                                         ),
-                                        child: const Icon(Icons.close, color: Colors.white, size: 14),
+                                        child: const Icon(Icons.close,
+                                            color: Colors.white, size: 14),
                                       ),
                                     ),
                                   ),
@@ -779,19 +797,23 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                         const SizedBox(height: 12),
                       ],
 
-                      // Add photos button
+                      // Add media button
                       OutlinedButton.icon(
                         onPressed: _pickProofImages,
-                        icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+                        icon: const Icon(Icons.perm_media_outlined, size: 18),
                         label: Text(
-                          _proofFiles.isEmpty ? 'Take / Pick Proof Photo' : 'Add More Photos',
-                          style: GoogleFonts.montserrat(fontWeight: FontWeight.w600, fontSize: 13),
+                          _proofFiles.isEmpty
+                              ? 'Select Proof Media'
+                              : 'Add More Media',
+                          style: GoogleFonts.montserrat(
+                              fontWeight: FontWeight.w600, fontSize: 13),
                         ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFF2563EB),
                           side: const BorderSide(color: Color(0xFF2563EB)),
                           padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
                         ),
                       ),
                       const SizedBox(height: 18),
@@ -810,15 +832,19 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
                         controller: _notesController,
                         maxLines: 3,
                         decoration: InputDecoration(
-                          hintText: 'e.g. Replaced leaking valve, tested water flow, all working properly.',
-                          hintStyle: GoogleFonts.montserrat(fontSize: 13, color: const Color(0xFF94A3B8)),
+                          hintText:
+                              'e.g. Replaced leaking valve, tested water flow, all working properly.',
+                          hintStyle: GoogleFonts.montserrat(
+                              fontSize: 13, color: const Color(0xFF94A3B8)),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                            borderSide:
+                                const BorderSide(color: Color(0xFFCBD5E1)),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+                            borderSide: const BorderSide(
+                                color: Color(0xFF2563EB), width: 1.5),
                           ),
                           filled: true,
                           fillColor: const Color(0xFFF8FAFC),
@@ -828,19 +854,23 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
 
                       // Submit Resolution Button
                       ElevatedButton(
-                        onPressed: _isSubmitting ? null : () => _submitResolution(context),
+                        onPressed: _isSubmitting
+                            ? null
+                            : () => _submitResolution(context),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF10B981),
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14)),
                           elevation: 2,
                         ),
                         child: _isSubmitting
                             ? const SizedBox(
                                 width: 22,
                                 height: 22,
-                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                    color: Colors.white, strokeWidth: 2),
                               )
                             : Text(
                                 'Mark as Resolved & Submit Proof',
@@ -859,5 +889,20 @@ class _StaffRepairDetailsPageState extends State<StaffRepairDetailsPage> {
         ),
       ),
     );
+  }
+
+  Widget _buildMediaThumbnail(
+    String url, {
+    required double width,
+    required double height,
+  }) {
+    if (isVideoMedia(url)) {
+      return SizedBox(
+        width: width,
+        height: height,
+        child: PropertyMediaThumbnail(source: _formatImageUrl(url)),
+      );
+    }
+    return _buildImage(url, width: width, height: height);
   }
 }

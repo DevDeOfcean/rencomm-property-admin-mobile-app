@@ -19,8 +19,6 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   String _selectedStatusFilter = 'All'; // 'All', 'Pending', 'Completed'
-  final Set<String> _manuallyCompletedTenantIds = {};
-  final Set<String> _manuallyPendingTenantIds = {};
 
   @override
   void initState() {
@@ -35,34 +33,32 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
   }
 
   List<Map<String, dynamic>> _getRenewals(List<TenantModel> tenants) {
+    final now = DateTime.now().toUtc();
+    final today = DateTime.utc(now.year, now.month, now.day);
+
     return tenants
-        .where((t) => t.assignedRoom != null || t.assignedRoomId != null)
+        .where((t) =>
+            t.assignedRoom != null ||
+            t.assignedRoomId != null ||
+            t.renewalLease != null ||
+            (t.leaseList?.isNotEmpty ?? false))
         .map((t) {
-      final activeLease = t.leaseList?.isNotEmpty == true
-          ? t.leaseList!.firstWhere((l) => l.status == 'active',
-              orElse: () => t.leaseList!.first)
-          : null;
-
-      final endDate = t.contractEndDate ?? activeLease?.endDate;
-      final rent = activeLease?.rentAmount ?? t.rentAmount;
-      final deposit = activeLease?.securityDeposit ?? t.securityDeposit;
-
-      bool isCompleted = false;
-      if (_manuallyCompletedTenantIds.contains(t.id)) {
-        isCompleted = true;
-      } else if (_manuallyPendingTenantIds.contains(t.id)) {
-        isCompleted = false;
-      } else {
-        if (endDate != null) {
-          // If contract has expired or expires within 30 days -> Pending
-          // If contract is active and safe (> 30 days left) -> Completed
-          final daysLeft = endDate.difference(DateTime.now()).inDays;
-          isCompleted = daysLeft > 30;
-        } else {
-          // Recurring month-to-month contracts are ongoing/up-to-date
-          isCompleted = true;
-        }
-      }
+      final lease = t.renewalLease ??
+          (t.leaseList?.isNotEmpty == true ? t.leaseList!.first : null);
+      final endDate = lease?.endDate ?? t.contractEndDate;
+      final endDateUtc = endDate?.toUtc();
+      final endDateDay = endDateUtc == null
+          ? null
+          : DateTime.utc(
+              endDateUtc.year,
+              endDateUtc.month,
+              endDateUtc.day,
+            );
+      final isRecurring = lease?.isRecurring ?? (endDate == null);
+      final isLeaseCompleted = lease?.status.toLowerCase() == 'completed' ||
+          (!isRecurring && endDateDay != null && endDateDay.isBefore(today));
+      final rent = lease?.rentAmount ?? t.rentAmount;
+      final deposit = lease?.securityDeposit ?? t.securityDeposit;
 
       return {
         'id': t.id.length >= 8
@@ -73,26 +69,27 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
         'phone': t.phone,
         'email': t.email ?? '',
         'qatarId': t.qatarId ?? '',
-        'property': t.property?.name ?? 'N/A',
-        'propertyId': t.property?.id ?? t.assignedPropertyId,
-        'room': t.assignedRoom?.number ?? 'N/A',
-        'roomId': t.assignedRoom?.id ?? t.assignedRoomId,
-        'floor': t.assignedRoom?.floorName ?? '',
-        'current_end': endDate != null
+        'property': t.property?.name ?? lease?.propertyDetails?.name ?? 'N/A',
+        'propertyId':
+            t.property?.id ?? t.assignedPropertyId ?? lease?.propertyId,
+        'room': t.assignedRoom?.number ?? lease?.roomDetails?.number ?? 'N/A',
+        'roomId': t.assignedRoom?.id ?? t.assignedRoomId ?? lease?.roomId,
+        'floor':
+            t.assignedRoom?.floorName ?? lease?.roomDetails?.floorName ?? '',
+        'isRecurring': isRecurring,
+        'current_end': !isRecurring && endDate != null
             ? DateFormat('MMM dd, yyyy').format(endDate)
-            : 'Recurring',
-        'requested_start': endDate != null
-            ? DateFormat('MMM dd, yyyy').format(endDate.add(const Duration(days: 1)))
-            : 'Immediate',
+            : null,
         'rent': rent,
         'deposit': deposit,
-        'status': isCompleted ? 'Completed' : 'Pending',
+        'status': isLeaseCompleted ? 'Completed' : 'Pending',
         'rawTenant': t,
       };
     }).toList();
   }
 
-  List<Map<String, dynamic>> _filterRenewals(List<Map<String, dynamic>> allRenewals) {
+  List<Map<String, dynamic>> _filterRenewals(
+      List<Map<String, dynamic>> allRenewals) {
     return allRenewals.where((item) {
       // Status filter
       if (_selectedStatusFilter != 'All' &&
@@ -236,10 +233,11 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
                   Icons.badge_outlined, 'Qatar ID', renewal['qatarId']),
             _buildDetailTile(Icons.apartment_rounded, 'Property & Room',
                 '${renewal['property']} • Room ${renewal['room']}${renewal['floor'].toString().isNotEmpty ? ' (Floor ${renewal['floor']})' : ''}'),
-            _buildDetailTile(Icons.calendar_month_outlined, 'Current End Date',
-                renewal['current_end']),
-            _buildDetailTile(Icons.update_rounded, 'Next Lease Cycle',
-                renewal['requested_start']),
+            if (renewal['isRecurring'] == true)
+              _buildDetailTile(Icons.repeat_rounded, 'Lease Type', 'Recurring')
+            else
+              _buildDetailTile(Icons.calendar_month_outlined,
+                  'Current End Date', renewal['current_end'] ?? 'Not set'),
             if (renewal['rent'] != null && renewal['rent'] > 0)
               _buildDetailTile(Icons.payments_outlined, 'Rent Amount',
                   'QR ${renewal['rent']}'),
@@ -262,10 +260,6 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
                         },
                       ).then((_) {
                         if (!mounted) return;
-                        setState(() {
-                          _manuallyCompletedTenantIds.add(renewal['tenantId']);
-                          _manuallyPendingTenantIds.remove(renewal['tenantId']);
-                        });
                         context
                             .read<TenantBloc>()
                             .add(const LoadTenants(isRefresh: true));
@@ -283,58 +277,6 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    final tenantId = renewal['tenantId'] as String;
-                    final bool isCurrentlyCompleted =
-                        renewal['status'] == 'Completed';
-                    setState(() {
-                      if (isCurrentlyCompleted) {
-                        _manuallyPendingTenantIds.add(tenantId);
-                        _manuallyCompletedTenantIds.remove(tenantId);
-                      } else {
-                        _manuallyCompletedTenantIds.add(tenantId);
-                        _manuallyPendingTenantIds.remove(tenantId);
-                      }
-                    });
-                    Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(isCurrentlyCompleted
-                            ? 'Renewal marked as Pending'
-                            : 'Renewal marked as Completed'),
-                        backgroundColor: isCurrentlyCompleted
-                            ? Colors.orange
-                            : Colors.green,
-                      ),
-                    );
-                  },
-                  icon: Icon(
-                    renewal['status'] == 'Completed'
-                        ? Icons.replay_rounded
-                        : Icons.check_circle_outline,
-                    size: 16,
-                  ),
-                  label: Text(renewal['status'] == 'Completed'
-                      ? 'Mark Pending'
-                      : 'Mark Completed'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: renewal['status'] == 'Completed'
-                        ? Colors.orange[800]
-                        : Colors.green[700],
-                    side: BorderSide(
-                      color: renewal['status'] == 'Completed'
-                          ? Colors.orange[300]!
-                          : Colors.green[300]!,
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
               ],
             ),
             const SizedBox(height: 10),
@@ -348,7 +290,7 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
                 );
               },
               icon: const Icon(Icons.person_outline_rounded, size: 18),
-              label: const Text('View Tenant Profile & Active Lease'),
+              label: const Text('View Tenant Profile & Lease History'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: Colors.blue[700],
                 side: BorderSide(color: Colors.blue[300]!),
@@ -435,7 +377,9 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
             onPressed: () {
-              context.read<TenantBloc>().add(const LoadTenants(isRefresh: true));
+              context
+                  .read<TenantBloc>()
+                  .add(const LoadTenants(isRefresh: true));
             },
           ),
         ],
@@ -447,7 +391,9 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
           } else if (state is TenantError && !state.isOperationError) {
             return RefreshIndicator(
               onRefresh: () async {
-                context.read<TenantBloc>().add(const LoadTenants(isRefresh: true));
+                context
+                    .read<TenantBloc>()
+                    .add(const LoadTenants(isRefresh: true));
               },
               child: Center(
                 child: Padding(
@@ -596,7 +542,8 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
                                     width: 72,
                                     height: 72,
                                     decoration: BoxDecoration(
-                                      color: Colors.blue.withValues(alpha: 0.08),
+                                      color:
+                                          Colors.blue.withValues(alpha: 0.08),
                                       shape: BoxShape.circle,
                                     ),
                                     child: Icon(Icons.autorenew_rounded,
@@ -756,7 +703,8 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
                         const SizedBox(height: 2),
                         Row(
                           children: [
-                            Icon(Icons.phone, size: 13, color: Colors.grey[400]),
+                            Icon(Icons.phone,
+                                size: 13, color: Colors.grey[400]),
                             const SizedBox(width: 4),
                             Text(
                               rnw['phone'],
@@ -795,7 +743,8 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
 
               // Property and Room badge
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: Colors.grey[50],
                   borderRadius: BorderRadius.circular(8),
@@ -822,7 +771,7 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
 
               const SizedBox(height: 10),
 
-              // Dates info
+              // Lease type or fixed end date
               Row(
                 children: [
                   Expanded(
@@ -830,7 +779,9 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Current End Date',
+                          rnw['isRecurring'] == true
+                              ? 'Lease Type'
+                              : 'Current End Date',
                           style: GoogleFonts.montserrat(
                             fontSize: 11,
                             color: Colors.grey[500],
@@ -838,34 +789,13 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          rnw['current_end'],
+                          rnw['isRecurring'] == true
+                              ? 'Recurring'
+                              : (rnw['current_end'] ?? 'Not set'),
                           style: GoogleFonts.montserrat(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: Colors.black87,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Next Cycle',
-                          style: GoogleFonts.montserrat(
-                            fontSize: 11,
-                            color: Colors.grey[500],
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          rnw['requested_start'],
-                          style: GoogleFonts.montserrat(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.blue[700],
                           ),
                         ),
                       ],
@@ -910,10 +840,6 @@ class _RenewalRequestsPageState extends State<RenewalRequestsPage> {
                           },
                         ).then((_) {
                           if (!mounted) return;
-                          setState(() {
-                            _manuallyCompletedTenantIds.add(rnw['tenantId']);
-                            _manuallyPendingTenantIds.remove(rnw['tenantId']);
-                          });
                           context
                               .read<TenantBloc>()
                               .add(const LoadTenants(isRefresh: true));

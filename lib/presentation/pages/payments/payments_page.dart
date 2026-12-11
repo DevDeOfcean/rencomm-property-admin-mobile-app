@@ -43,9 +43,17 @@ class _PaymentsPageState extends State<PaymentsPage> {
     super.initState();
     _setDefaultDateRange();
     _loadPayments();
-    context.read<PropertyBloc>().add(const LoadProperties());
-    context.read<TenantBloc>().add(const LoadTenants(limit: 100));
-    context.read<StaffBloc>().add(const LoadStaff(limit: 100));
+    if (PermissionHelper.hasPermission(context, 'view_properties') ||
+        PermissionHelper.hasPermission(context, 'add_payments')) {
+      context.read<PropertyBloc>().add(const LoadProperties());
+    }
+    if (PermissionHelper.hasPermission(context, 'view_tenants') ||
+        PermissionHelper.hasPermission(context, 'add_payments')) {
+      context.read<TenantBloc>().add(const LoadTenants(limit: 100));
+    }
+    if (PermissionHelper.hasPermission(context, 'view_staffs')) {
+      context.read<StaffBloc>().add(const LoadStaff(limit: 100));
+    }
   }
 
   void _setDefaultDateRange() {
@@ -843,25 +851,25 @@ class _PaymentsPageState extends State<PaymentsPage> {
                       }
                     : null,
                 editLabel: AppLocalizations.of(context)!.edit,
-                onDelete: PermissionHelper.hasPermission(
-                        context, 'delete_payments')
-                    ? () {
-                        ConfirmationDialog.show(
-                          context: context,
-                          title: AppLocalizations.of(context)!.delete,
-                          content:
-                              'Are you sure you want to permanently delete this payment (${payment.tenantName ?? 'Payment'} - QR ${payment.amount})?',
-                          confirmText: AppLocalizations.of(context)!.delete,
-                          cancelText: AppLocalizations.of(context)!.cancel,
-                          isDestructive: true,
-                          onConfirm: () {
-                            context
-                                .read<PaymentBloc>()
-                                .add(DeletePayment(payment.id));
-                          },
-                        );
-                      }
-                    : null,
+                onDelete:
+                    PermissionHelper.hasPermission(context, 'delete_payments')
+                        ? () {
+                            ConfirmationDialog.show(
+                              context: context,
+                              title: AppLocalizations.of(context)!.delete,
+                              content:
+                                  'Are you sure you want to permanently delete this payment (${payment.tenantName ?? 'Payment'} - QR ${payment.amount})?',
+                              confirmText: AppLocalizations.of(context)!.delete,
+                              cancelText: AppLocalizations.of(context)!.cancel,
+                              isDestructive: true,
+                              onConfirm: () {
+                                context
+                                    .read<PaymentBloc>()
+                                    .add(DeletePayment(payment.id));
+                              },
+                            );
+                          }
+                        : null,
                 deleteLabel: AppLocalizations.of(context)!.delete,
               ),
             ],

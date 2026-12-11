@@ -68,35 +68,54 @@ class PropertyRepository {
     }
   }
 
+  Future<FormData> _toPropertyFormData(
+      Map<String, dynamic> propertyData) async {
+    final formDataMap = <String, dynamic>{};
+    propertyData.forEach((key, value) {
+      if (key == 'images' || key == 'existingMedia') return;
+      formDataMap[key] =
+          value is List || value is Map ? jsonEncode(value) : value;
+    });
+
+    final existingMedia = propertyData['existingMedia'];
+    if (existingMedia is List) {
+      formDataMap['existingMedia'] = jsonEncode(existingMedia);
+    } else {
+      final currentImages = propertyData['images'];
+      if (currentImages is List &&
+          currentImages.every((item) => item is String)) {
+        formDataMap['existingMedia'] = jsonEncode(currentImages);
+      }
+    }
+
+    final formData = FormData.fromMap(formDataMap);
+    final mediaFiles = propertyData['images'];
+    if (mediaFiles is List) {
+      for (final media in mediaFiles) {
+        if (media is String) continue;
+        if (media is! XFile) throw ArgumentError('Property media is invalid.');
+        formData.files.add(MapEntry(
+          'images',
+          await MultipartFile.fromFile(media.path, filename: media.name),
+        ));
+      }
+    }
+    return formData;
+  }
+
   Future<PropertyModel> createProperty(
       Map<String, dynamic> propertyData) async {
     try {
-      dynamic dataPayload = propertyData;
-
-      if (propertyData.containsKey('images') && propertyData['images'] is List && (propertyData['images'] as List).isNotEmpty) {
-        final List<XFile> images = List<XFile>.from(propertyData['images']);
-        final Map<String, dynamic> formDataMap = {};
-        
-        propertyData.forEach((key, value) {
-          if (key != 'images') {
-            if (value is List || value is Map) {
-              formDataMap[key] = jsonEncode(value);
-            } else {
-              formDataMap[key] = value;
-            }
-          }
-        });
-
-        final formData = FormData.fromMap(formDataMap);
-        for (var image in images) {
-          formData.files.add(MapEntry(
-            'images',
-            await MultipartFile.fromFile(image.path, filename: image.name),
-          ));
-        }
-        dataPayload = formData;
+      final mediaFiles = propertyData['images'];
+      final hasMediaFiles =
+          mediaFiles is List && mediaFiles.any((media) => media is XFile);
+      dynamic dataPayload;
+      if (hasMediaFiles) {
+        dataPayload = await _toPropertyFormData(propertyData);
       } else {
-        propertyData.remove('images');
+        dataPayload = Map<String, dynamic>.from(propertyData)
+          ..remove('images')
+          ..remove('existingMedia');
       }
 
       final response = await _apiClient.dio.post(
@@ -120,9 +139,26 @@ class PropertyRepository {
   Future<PropertyModel> updateProperty(
       String id, Map<String, dynamic> propertyData) async {
     try {
+      final mediaFiles = propertyData['images'];
+      final hasNewMedia =
+          mediaFiles is List && mediaFiles.any((media) => media is XFile);
+      dynamic dataPayload;
+      if (hasNewMedia) {
+        dataPayload = await _toPropertyFormData(propertyData);
+      } else {
+        final jsonPayload = Map<String, dynamic>.from(propertyData);
+        final currentImages = jsonPayload.remove('images');
+        if (!jsonPayload.containsKey('existingMedia') &&
+            currentImages is List &&
+            currentImages.every((item) => item is String)) {
+          jsonPayload['existingMedia'] = currentImages;
+        }
+        dataPayload = jsonPayload;
+      }
+
       final response = await _apiClient.dio.put(
         '${ApiConstants.properties}/$id',
-        data: propertyData,
+        data: dataPayload,
       );
 
       if (response.statusCode == 200 && response.data['success'] == true) {

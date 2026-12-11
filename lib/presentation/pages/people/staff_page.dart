@@ -150,20 +150,20 @@ class _StaffPageState extends State<StaffPage> {
             Expanded(child: _buildStaffList()),
           ],
         ),
-        floatingActionButton:
-            PermissionHelper.hasPermission(context, 'add_staffs')
-                ? FloatingActionButton(
-                    onPressed: () async {
-                      await Navigator.pushNamed(context, '/add-person',
-                          arguments: {'initialRole': AppConstants.staff});
-                      if (context.mounted) {
-                        context.read<StaffBloc>().add(const LoadStaff());
-                      }
-                    },
-                    backgroundColor: Colors.blue,
-                    child: const Icon(Icons.person_add),
-                  )
-                : null,
+        floatingActionButton: PermissionHelper.hasAllPermissions(
+                context, const ['add_staffs', 'view_roles'])
+            ? FloatingActionButton(
+                onPressed: () async {
+                  await Navigator.pushNamed(context, '/add-person',
+                      arguments: {'initialRole': AppConstants.staff});
+                  if (context.mounted) {
+                    context.read<StaffBloc>().add(const LoadStaff());
+                  }
+                },
+                backgroundColor: Colors.blue,
+                child: const Icon(Icons.person_add),
+              )
+            : null,
       ),
     );
   }
@@ -207,6 +207,7 @@ class _StaffPageState extends State<StaffPage> {
                 imageUrl:
                     'https://www.gravatar.com/avatar/${staffMember.email}?d=https%3A%2F%2Fui-avatars.com%2Fapi%2F/${staffMember.name}/128',
                 isStaff: true,
+                staffMember: staffMember,
                 onTap: () {
                   Navigator.pushNamed(
                     context,
@@ -236,22 +237,27 @@ class _StaffPageState extends State<StaffPage> {
                 onToggleStatus: () {
                   ConfirmationDialog.show(
                     context: context,
-                    title: staffMember.isActive ? 'Inactivate Staff' : 'Activate Staff',
-                    content: 'Are you sure you want to ${staffMember.isActive ? 'inactivate' : 'activate'} this staff member?',
-                    confirmText: staffMember.isActive ? 'Inactivate' : 'Activate',
+                    title: staffMember.isActive
+                        ? 'Inactivate Staff'
+                        : 'Activate Staff',
+                    content:
+                        'Are you sure you want to ${staffMember.isActive ? 'inactivate' : 'activate'} this staff member?',
+                    confirmText:
+                        staffMember.isActive ? 'Inactivate' : 'Activate',
                     cancelText: AppLocalizations.of(context)!.cancel,
                     isDestructive: staffMember.isActive,
                     onConfirm: () {
-                      context.read<StaffBloc>().add(UpdateStaff(staffMember.id, {
-                        'name': staffMember.name,
-                        'email': staffMember.email,
-                        'phone': staffMember.phone,
-                        'role': staffMember.role,
-                        'employeeId': staffMember.employeeId ?? '',
-                        'department': staffMember.department ?? '',
-                        'isActive': !staffMember.isActive,
-                        'roleId': staffMember.roleId,
-                      }));
+                      context
+                          .read<StaffBloc>()
+                          .add(UpdateStaff(staffMember.id, {
+                            'name': staffMember.name,
+                            'email': staffMember.email,
+                            'phone': staffMember.phone,
+                            'role': staffMember.role,
+                            'employeeId': staffMember.employeeId ?? '',
+                            'isActive': !staffMember.isActive,
+                            'roleId': staffMember.roleId,
+                          }));
                     },
                   );
                 },
@@ -310,6 +316,7 @@ class _StaffPageState extends State<StaffPage> {
     VoidCallback? onCall,
     VoidCallback? onToggleStatus,
     bool isStaff = false,
+    required UserModel staffMember,
   }) {
     return GestureDetector(
         onTap: onTap,
@@ -360,7 +367,7 @@ class _StaffPageState extends State<StaffPage> {
                     if (isStaff) ...[
                       const SizedBox(height: 4),
                       Text(
-                        'Dept: General | ID: STF-${name.length * 100}',
+                        'Dept: ${staffMember.departments.isEmpty ? 'General' : staffMember.departments.join(', ')} | ID: ${staffMember.employeeId?.isNotEmpty == true ? staffMember.employeeId : 'Not set'}',
                         style: GoogleFonts.montserrat(
                           fontSize: 12,
                           color: Colors.grey[700],
@@ -440,17 +447,18 @@ class _StaffPageState extends State<StaffPage> {
                 ),
               AppEntityActionMenu(
                 onView: onTap,
-                onEdit: PermissionHelper.hasPermission(context, 'edit_staffs')
+                onEdit: PermissionHelper.hasAllPermissions(
+                        context, const ['edit_staffs', 'view_roles'])
                     ? onEdit
                     : null,
                 editLabel: AppLocalizations.of(context)!.edit,
                 isActive: status.toLowerCase() == 'active' ||
                     status.toLowerCase() ==
                         AppLocalizations.of(context)!.active.toLowerCase(),
-                onToggleStatus:
-                    PermissionHelper.hasPermission(context, 'edit_staffs')
-                        ? onToggleStatus
-                        : null,
+                onToggleStatus: PermissionHelper.hasAllPermissions(
+                        context, const ['edit_staffs', 'view_roles'])
+                    ? onToggleStatus
+                    : null,
                 onDelete:
                     PermissionHelper.hasPermission(context, 'delete_staffs')
                         ? onDelete

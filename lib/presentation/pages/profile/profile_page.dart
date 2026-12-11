@@ -39,7 +39,8 @@ class ProfilePage extends StatelessWidget {
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
             ),
             onPressed: () {
               Navigator.pop(ctx);
@@ -47,7 +48,8 @@ class ProfilePage extends StatelessWidget {
             },
             child: Text(
               'Logout',
-              style: GoogleFonts.montserrat(color: Colors.white, fontWeight: FontWeight.bold),
+              style: GoogleFonts.montserrat(
+                  color: Colors.white, fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -77,7 +79,10 @@ class ProfilePage extends StatelessWidget {
                 final IconData badgeIconData;
 
                 if (isStaff) {
-                  roleTitle = 'Staff • ${user?.department ?? 'Maintenance'}';
+                  final departments = user?.departments ?? const <String>[];
+                  roleTitle = departments.isEmpty
+                      ? 'Staff • General'
+                      : 'Staff • ${departments.join(', ')}';
                   badgeBg = const Color(0xFF2563EB).withValues(alpha: 0.1);
                   badgeBorder = const Color(0xFF2563EB).withValues(alpha: 0.25);
                   badgeIcon = const Color(0xFF2563EB);
@@ -121,7 +126,10 @@ class ProfilePage extends StatelessWidget {
                               decoration: BoxDecoration(
                                 gradient: isStaff
                                     ? const LinearGradient(
-                                        colors: [Color(0xFF1E3A8A), Color(0xFF3B82F6)],
+                                        colors: [
+                                          Color(0xFF1E3A8A),
+                                          Color(0xFF3B82F6)
+                                        ],
                                         begin: Alignment.topLeft,
                                         end: Alignment.bottomRight,
                                       )
@@ -145,7 +153,8 @@ class ProfilePage extends StatelessWidget {
                                 ),
                                 child: CircleAvatar(
                                   radius: 46,
-                                  backgroundColor: const Color(0xFF2563EB).withValues(alpha: 0.1),
+                                  backgroundColor: const Color(0xFF2563EB)
+                                      .withValues(alpha: 0.1),
                                   backgroundImage: NetworkImage(
                                     'https://www.gravatar.com/avatar/${user?.name ?? "User"}?d=https%3A%2F%2Fui-avatars.com%2Fapi%2F/${user?.name ?? "User"}/128',
                                   ),
@@ -157,7 +166,9 @@ class ProfilePage extends StatelessWidget {
                         const SizedBox(height: 55),
 
                         // Name & Badges
-                        if (snapshot.connectionState == ConnectionState.waiting && user == null)
+                        if (snapshot.connectionState ==
+                                ConnectionState.waiting &&
+                            user == null)
                           const CircularProgressIndicator()
                         else ...[
                           Text(
@@ -181,7 +192,8 @@ class ProfilePage extends StatelessWidget {
 
                           // Role Pill Badge
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 5),
                             decoration: BoxDecoration(
                               color: badgeBg,
                               borderRadius: BorderRadius.circular(20),
@@ -261,7 +273,8 @@ class ProfilePage extends StatelessWidget {
               _buildDetailTile(
                 icon: Icons.badge_rounded,
                 label: 'Employee ID',
-                value: (user.employeeId != null && user.employeeId!.trim().isNotEmpty)
+                value: (user.employeeId != null &&
+                        user.employeeId!.trim().isNotEmpty)
                     ? user.employeeId!
                     : 'Assigned by Admin',
                 iconColor: const Color(0xFF2F92D0),
@@ -270,7 +283,8 @@ class ProfilePage extends StatelessWidget {
               _buildDetailTile(
                 icon: Icons.handyman_rounded,
                 label: 'Department',
-                value: (user.department != null && user.department!.trim().isNotEmpty)
+                value: (user.department != null &&
+                        user.department!.trim().isNotEmpty)
                     ? user.department!
                     : 'General Maintenance',
                 iconColor: const Color(0xFF2F92D0),
@@ -312,7 +326,8 @@ class ProfilePage extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.info_outline_rounded, color: Color(0xFF2563EB), size: 20),
+              const Icon(Icons.info_outline_rounded,
+                  color: Color(0xFF2563EB), size: 20),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -329,12 +344,61 @@ class ProfilePage extends StatelessWidget {
         ),
         const SizedBox(height: 24),
 
-        _buildProfileOption(
-          icon: Icons.settings_outlined,
-          title: AppLocalizations.of(context)?.settings ?? 'Settings',
-          onTap: () => Navigator.pushNamed(context, AppRoutes.settings),
-        ),
-        const SizedBox(height: 10),
+        if (_hasStaffScreenPermissions(context)) ...[
+          _buildSectionHeader('Accessible Screens'),
+          if (PermissionHelper.hasPermission(context, 'view_properties'))
+            _buildProfileOption(
+              icon: Icons.home_work_outlined,
+              title: 'Properties',
+              onTap: () => Navigator.pushNamed(context, AppRoutes.properties),
+            ),
+          if (PermissionHelper.hasPermission(context, 'view_staffs'))
+            _buildProfileOption(
+              icon: Icons.people_outline,
+              title: 'Staff',
+              onTap: () => Navigator.pushNamed(context, AppRoutes.staff),
+            ),
+          if (PermissionHelper.hasPermission(context, 'view_roles'))
+            _buildProfileOption(
+              icon: Icons.admin_panel_settings_outlined,
+              title: 'Roles',
+              onTap: () => Navigator.pushNamed(context, AppRoutes.roles),
+            ),
+          if (PermissionHelper.hasPermission(context, 'view_departments'))
+            _buildProfileOption(
+              icon: Icons.corporate_fare_outlined,
+              title: 'Departments',
+              onTap: () => Navigator.pushNamed(context, AppRoutes.departments),
+            ),
+          if (PermissionHelper.hasPermission(context, 'view_repairs'))
+            _buildProfileOption(
+              icon: Icons.build_outlined,
+              title: 'Repairs & Services',
+              onTap: () => Navigator.pushNamed(context, AppRoutes.services),
+            ),
+          if (PermissionHelper.hasPermission(context, 'view_expenses'))
+            _buildProfileOption(
+              icon: Icons.receipt_long_outlined,
+              title: 'Expenses',
+              onTap: () => Navigator.pushNamed(context, AppRoutes.expenses),
+            ),
+          if (PermissionHelper.hasPermission(context, 'view_enquiries'))
+            _buildProfileOption(
+              icon: Icons.mail_outline,
+              title: 'Enquiries',
+              onTap: () => Navigator.pushNamed(context, AppRoutes.enquiries),
+            ),
+          const SizedBox(height: 10),
+        ],
+
+        if (PermissionHelper.hasPermission(context, 'change_password')) ...[
+          _buildProfileOption(
+            icon: Icons.settings_outlined,
+            title: AppLocalizations.of(context)?.settings ?? 'Settings',
+            onTap: () => Navigator.pushNamed(context, AppRoutes.settings),
+          ),
+          const SizedBox(height: 10),
+        ],
 
         // Logout Button
         _buildProfileOption(
@@ -347,6 +411,17 @@ class ProfilePage extends StatelessWidget {
       ],
     );
   }
+
+  bool _hasStaffScreenPermissions(BuildContext context) => [
+        'view_properties',
+        'view_staffs',
+        'view_roles',
+        'view_departments',
+        'view_repairs',
+        'view_expenses',
+        'view_enquiries',
+      ].any(
+          (permission) => PermissionHelper.hasPermission(context, permission));
 
   // ================= ADMIN: MANAGEMENT OPTIONS =================
   Widget _buildAdminManagementOptions(BuildContext context) {
@@ -363,22 +438,40 @@ class ProfilePage extends StatelessWidget {
         if (PermissionHelper.hasPermission(context, 'view_staffs'))
           _buildProfileOption(
             icon: Icons.people_outline,
-            title: AppLocalizations.of(context)?.manageStaffs ?? 'Manage Staffs',
+            title:
+                AppLocalizations.of(context)?.manageStaffs ?? 'Manage Staffs',
             onTap: () => Navigator.pushNamed(context, '/staff'),
           ),
         if (PermissionHelper.hasPermission(context, 'view_properties'))
           _buildProfileOption(
             icon: Icons.home_work_outlined,
-            title: AppLocalizations.of(context)?.manageProperties ?? 'Manage Properties',
+            title: AppLocalizations.of(context)?.manageProperties ??
+                'Manage Properties',
             onTap: () => Navigator.pushNamed(context, '/properties'),
           ),
-        if (PermissionHelper.hasPermission(context, 'view_staffs') ||
-            PermissionHelper.hasPermission(context, 'view_roles'))
+        if (PermissionHelper.hasPermission(context, 'view_departments'))
           _buildProfileOption(
             icon: Icons.corporate_fare_outlined,
             title: 'Manage Departments',
             onTap: () => Navigator.pushNamed(context, AppRoutes.departments),
           ),
+        if (PermissionHelper.hasPermission(context, 'view_repairs'))
+          _buildProfileOption(
+            icon: Icons.build_outlined,
+            title: 'Repairs & Services',
+            onTap: () => Navigator.pushNamed(context, AppRoutes.services),
+          ),
+        if (PermissionHelper.hasPermission(context, 'view_expenses'))
+          _buildProfileOption(
+            icon: Icons.receipt_long_outlined,
+            title: 'Expenses',
+            onTap: () => Navigator.pushNamed(context, AppRoutes.expenses),
+          ),
+        _buildProfileOption(
+          icon: Icons.card_membership_outlined,
+          title: 'My Subscription',
+          onTap: () => Navigator.pushNamed(context, AppRoutes.billing),
+        ),
         _buildProfileOption(
           icon: Icons.settings_outlined,
           title: AppLocalizations.of(context)?.settings ?? 'Settings',
@@ -461,9 +554,8 @@ class ProfilePage extends StatelessWidget {
     final effectiveIconColor = isDestructive
         ? const Color(0xFFEF4444)
         : (iconColor ?? const Color(0xFF2F92D0));
-    final textColor = isDestructive
-        ? const Color(0xFFEF4444)
-        : const Color(0xFF0F172A);
+    final textColor =
+        isDestructive ? const Color(0xFFEF4444) : const Color(0xFF0F172A);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),

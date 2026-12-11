@@ -28,7 +28,7 @@ class ApiClient {
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           final token = await StorageHelper.getToken();
-          if (token != null) {
+          if (token != null && options.headers['Authorization'] == null) {
             options.headers['Authorization'] = 'Bearer $token';
             consoleLog('Token being sent: ${token.substring(0, 5)}...');
           } else {

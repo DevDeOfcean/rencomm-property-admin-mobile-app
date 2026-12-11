@@ -41,8 +41,9 @@ class _TenantsPageState extends State<TenantsPage> {
   void initState() {
     super.initState();
     context.read<TenantBloc>().add(const LoadTenants());
-    // Load properties for the filter dropdown
-    context.read<PropertyBloc>().add(const LoadProperties());
+    if (PermissionHelper.hasPermission(context, 'view_properties')) {
+      context.read<PropertyBloc>().add(const LoadProperties());
+    }
   }
 
   @override
@@ -309,8 +310,8 @@ class _TenantsPageState extends State<TenantsPage> {
                               hintText: 'Search by name, phone, email, or QID…',
                               hintStyle: GoogleFonts.montserrat(
                                   fontSize: 13, color: const Color(0xFFB0B0B0)),
-                              prefixIcon:
-                                  const Icon(Icons.search, color: Color(0xFF2F92D0), size: 20),
+                              prefixIcon: const Icon(Icons.search,
+                                  color: Color(0xFF2F92D0), size: 20),
                               suffixIcon: _searchQuery.isNotEmpty
                                   ? IconButton(
                                       icon: const Icon(Icons.clear,
@@ -324,15 +325,18 @@ class _TenantsPageState extends State<TenantsPage> {
                                   vertical: 10, horizontal: 16),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: Color(0xFFEBEBEB), width: 1),
+                                borderSide: const BorderSide(
+                                    color: Color(0xFFEBEBEB), width: 1),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: Color(0xFFEBEBEB), width: 1),
+                                borderSide: const BorderSide(
+                                    color: Color(0xFFEBEBEB), width: 1),
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: Color(0xFF2F92D0), width: 1.5),
+                                borderSide: const BorderSide(
+                                    color: Color(0xFF2F92D0), width: 1.5),
                               ),
                             ),
                           ),
@@ -483,23 +487,38 @@ class _TenantsPageState extends State<TenantsPage> {
                                   _showDeleteConfirmation(context, tenant);
                                 },
                                 onToggleStatus: () {
-                                  final isCurrentlyActive = tenant.status.toLowerCase() == 'active';
+                                  final isCurrentlyActive =
+                                      tenant.status.toLowerCase() == 'active';
                                   ConfirmationDialog.show(
                                     context: context,
-                                    title: isCurrentlyActive ? 'Inactivate Tenant' : 'Activate Tenant',
-                                    content: 'Are you sure you want to ${isCurrentlyActive ? 'inactivate' : 'activate'} "${tenant.name}"?',
-                                    confirmText: isCurrentlyActive ? 'Inactivate' : 'Activate',
-                                    cancelText: AppLocalizations.of(context)!.cancel,
+                                    title: isCurrentlyActive
+                                        ? 'Inactivate Tenant'
+                                        : 'Activate Tenant',
+                                    content:
+                                        'Are you sure you want to ${isCurrentlyActive ? 'inactivate' : 'activate'} "${tenant.name}"?',
+                                    confirmText: isCurrentlyActive
+                                        ? 'Inactivate'
+                                        : 'Activate',
+                                    cancelText:
+                                        AppLocalizations.of(context)!.cancel,
                                     isDestructive: isCurrentlyActive,
                                     icon: isCurrentlyActive
                                         ? Icons.pause_circle_outline_rounded
                                         : Icons.check_circle_outline_rounded,
-                                    confirmColor: isCurrentlyActive ? Colors.orange[800] : Colors.green[700],
+                                    confirmColor: isCurrentlyActive
+                                        ? Colors.orange[800]
+                                        : Colors.green[700],
                                     onConfirm: () {
-                                      context.read<TenantBloc>().add(UpdateTenant(
-                                        tenant.id,
-                                        {'status': isCurrentlyActive ? 'inactive' : 'active'},
-                                      ));
+                                      context
+                                          .read<TenantBloc>()
+                                          .add(UpdateTenant(
+                                            tenant.id,
+                                            {
+                                              'status': isCurrentlyActive
+                                                  ? 'inactive'
+                                                  : 'active'
+                                            },
+                                          ));
                                     },
                                   );
                                 },
@@ -726,7 +745,8 @@ class _TenantsPageState extends State<TenantsPage> {
                     const SizedBox(height: 3),
                     Row(
                       children: [
-                        const Icon(Icons.home_work_outlined, size: 14, color: Color(0xFF717171)),
+                        const Icon(Icons.home_work_outlined,
+                            size: 14, color: Color(0xFF717171)),
                         const SizedBox(width: 4),
                         Flexible(
                           child: Text(
@@ -745,7 +765,8 @@ class _TenantsPageState extends State<TenantsPage> {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          const Icon(Icons.phone_outlined, size: 13, color: Color(0xFFB0B0B0)),
+                          const Icon(Icons.phone_outlined,
+                              size: 13, color: Color(0xFFB0B0B0)),
                           const SizedBox(width: 4),
                           Flexible(
                             child: Text(
@@ -805,7 +826,8 @@ class _TenantsPageState extends State<TenantsPage> {
                           decoration: BoxDecoration(
                             color: const Color(0xFFF7F7F7),
                             borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: const Color(0xFFEBEBEB), width: 0.8),
+                            border: Border.all(
+                                color: const Color(0xFFEBEBEB), width: 0.8),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -840,7 +862,8 @@ class _TenantsPageState extends State<TenantsPage> {
                             decoration: BoxDecoration(
                               color: const Color(0xFFFEF2F2),
                               borderRadius: BorderRadius.circular(6),
-                              border: Border.all(color: const Color(0xFFFEE2E2), width: 0.8),
+                              border: Border.all(
+                                  color: const Color(0xFFFEE2E2), width: 0.8),
                             ),
                             child: Text(
                               'Due: QR ${pendingAmount.toStringAsFixed(0)}',
@@ -928,10 +951,10 @@ class _TenantsPageState extends State<TenantsPage> {
                       onTap: onUnassign,
                     ),
                 ],
-                onDelete: PermissionHelper.hasPermission(
-                        context, 'delete_tenants')
-                    ? onDelete
-                    : null,
+                onDelete:
+                    PermissionHelper.hasPermission(context, 'delete_tenants')
+                        ? onDelete
+                        : null,
                 deleteLabel: AppLocalizations.of(context)!.delete,
               ),
             ],

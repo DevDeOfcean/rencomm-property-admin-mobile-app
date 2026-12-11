@@ -49,7 +49,7 @@ class RepairBloc extends Bloc<RepairEvent, RepairState> {
       await _repository.resolveRepairRequest(
         event.id,
         status: event.status,
-        completionImages: event.completionImages,
+        completionMedia: event.completionMedia,
         completionNotes: event.completionNotes,
       );
       

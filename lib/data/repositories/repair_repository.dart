@@ -1,4 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
+import 'package:http_parser/http_parser.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/errors/failures.dart';
 import '../../core/models/repair_model.dart';
@@ -10,6 +15,35 @@ class RepairRepository {
   final ApiClient _apiClient;
 
   RepairRepository(this._apiClient);
+
+  MediaType _mediaTypeForPath(String path) {
+    final extension = path.split('.').last.toLowerCase();
+    if (extension == 'svg') return MediaType('image', 'svg+xml');
+    if (const {
+      '3gp',
+      'avi',
+      'm4v',
+      'mkv',
+      'mov',
+      'mp4',
+      'mpeg',
+      'mpg',
+      'webm',
+    }.contains(extension)) {
+      final subtype = switch (extension) {
+        '3gp' => '3gpp',
+        'm4v' => 'x-m4v',
+        'mkv' => 'x-matroska',
+        'mov' => 'quicktime',
+        _ => extension,
+      };
+      return MediaType('video', subtype);
+    }
+    return MediaType(
+      'image',
+      ['jpg', 'jpeg'].contains(extension) ? 'jpeg' : extension,
+    );
+  }
 
   Future<List<RepairModel>> getRepairs({String? status}) async {
     try {
@@ -52,9 +86,41 @@ class RepairRepository {
 
   Future<RepairModel> createRepairRequest(Map<String, dynamic> data) async {
     try {
+      final requestData = Map<String, dynamic>.from(data)..remove('images');
+      final selectedMedia = data['images'];
+      dynamic payload = requestData;
+      if (selectedMedia is List && selectedMedia.isNotEmpty) {
+        final files = selectedMedia.whereType<XFile>().toList();
+        final existingImages = selectedMedia.whereType<String>().toList();
+        if (files.length + existingImages.length != selectedMedia.length) {
+          throw ArgumentError('Repair media must be files or image URLs.');
+        }
+        if (files.isEmpty) {
+          requestData['images'] = existingImages;
+        } else {
+          final formData = FormData.fromMap(requestData);
+          if (existingImages.isNotEmpty) {
+            formData.fields.add(
+              MapEntry('images', jsonEncode(existingImages)),
+            );
+          }
+          for (final media in files) {
+          formData.files.add(MapEntry(
+            'images',
+            await MultipartFile.fromFile(
+              media.path,
+              filename: media.name,
+              contentType: _mediaTypeForPath(media.path),
+            ),
+          ));
+          }
+          payload = formData;
+        }
+      }
+
       final response = await _apiClient.dio.post(
         ApiConstants.repairs,
-        data: data,
+        data: payload,
       );
 
       if (response.statusCode == 201 && response.data['success'] == true) {
@@ -91,17 +157,32 @@ class RepairRepository {
   Future<void> resolveRepairRequest(
     String id, {
     required String status,
-    List<String>? completionImages,
+    List<File>? completionMedia,
     String? completionNotes,
   }) async {
     try {
+      dynamic payload = {
+        'status': status,
+        if (completionNotes != null) 'completionNotes': completionNotes,
+      };
+      if (completionMedia != null && completionMedia.isNotEmpty) {
+        final formData = FormData.fromMap(payload);
+        for (final media in completionMedia) {
+          formData.files.add(MapEntry(
+            'completionImages',
+            await MultipartFile.fromFile(
+              media.path,
+              filename: media.uri.pathSegments.last,
+              contentType: _mediaTypeForPath(media.path),
+            ),
+          ));
+        }
+        payload = formData;
+      }
+
       final response = await _apiClient.dio.put(
         '${ApiConstants.repairs}/$id/status',
-        data: {
-          'status': status,
-          if (completionImages != null) 'completionImages': completionImages,
-          if (completionNotes != null) 'completionNotes': completionNotes,
-        },
+        data: payload,
       );
 
       if (response.statusCode != 200 || response.data['success'] != true) {

@@ -85,8 +85,26 @@ class _NotificationsPageState extends State<NotificationsPage> {
     if (type == 'enquiry') {
       Navigator.pushNamed(context, AppRoutes.enquiries);
     } else if (type == 'maintenance' || type == 'repair') {
-      Navigator.pushNamed(context, AppRoutes.repairs);
+      final ticket = _extractRepairTicket(notification);
+      Navigator.pushNamed(
+        context,
+        AppRoutes.services,
+        arguments: ticket == null ? null : {'ticket': ticket},
+      );
     }
+  }
+
+  String? _extractRepairTicket(Map<String, dynamic> notification) {
+    final text = [
+      notification['ticket']?.toString(),
+      notification['ticketNumber']?.toString(),
+      notification['title']?.toString(),
+      notification['message']?.toString(),
+    ].whereType<String>().join(' ');
+    return RegExp(r'\bTKT-\d+\b', caseSensitive: false)
+        .firstMatch(text)
+        ?.group(0)
+        ?.toUpperCase();
   }
 
   @override
@@ -107,13 +125,15 @@ class _NotificationsPageState extends State<NotificationsPage> {
         actions: [
           BlocBuilder<NotificationBloc, NotificationState>(
             builder: (context, state) {
-              final hasUnread = state is NotificationLoaded &&
-                  state.notifications.any((n) => n['isRead'] == false);
+              final hasUnread =
+                  state is NotificationLoaded && state.unreadCount > 0;
               if (!hasUnread) return const SizedBox.shrink();
 
               return TextButton.icon(
                 onPressed: () {
-                  context.read<NotificationBloc>().add(MarkAllNotificationsRead());
+                  context
+                      .read<NotificationBloc>()
+                      .add(MarkAllNotificationsRead());
                 },
                 icon: const Icon(Icons.done_all, size: 18),
                 label: const Text('Read all'),
@@ -236,7 +256,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
                   final String title = notification['title'] ?? 'Notification';
                   final String message = notification['message'] ?? '';
-                  final String time = _formatTime(notification['createdAt'] ?? notification['time']);
+                  final String time = _formatTime(
+                      notification['createdAt'] ?? notification['time']);
                   final bool isRead = notification['isRead'] ?? false;
                   final String? type = notification['type'];
                   final icon = _getIconForType(type);
@@ -316,8 +337,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
                               title,
                               style: GoogleFonts.montserrat(
                                 fontSize: 15,
-                                fontWeight: isRead ? FontWeight.w600 : FontWeight.bold,
-                                color: isRead ? Colors.black87 : Colors.blue[900],
+                                fontWeight:
+                                    isRead ? FontWeight.w600 : FontWeight.bold,
+                                color:
+                                    isRead ? Colors.black87 : Colors.blue[900],
                               ),
                             ),
                           ),

@@ -138,7 +138,6 @@ class SettingsPage extends StatelessWidget {
       ),
       body: BlocBuilder<SettingsBloc, SettingsState>(
         builder: (context, state) {
-          final isDarkMode = state.themeMode == ThemeMode.dark;
           final currentLocale = state.locale?.languageCode ?? 'en';
           final country = state.country;
 
@@ -273,20 +272,6 @@ class SettingsPage extends StatelessWidget {
                 const SizedBox(height: 12),
                 _buildSettingsCard(
                   children: [
-                    _buildSwitchTile(
-                      icon: Icons.dark_mode_outlined,
-                      title: AppLocalizations.of(context)?.darkMode ??
-                          'Dark Mode',
-                      value: isDarkMode,
-                      onChanged: (val) {
-                        context.read<SettingsBloc>().add(
-                              SettingsThemeChanged(
-                                val ? ThemeMode.dark : ThemeMode.light,
-                              ),
-                            );
-                      },
-                    ),
-                    const Divider(height: 1),
                     _buildListTile(
                       icon: Icons.language,
                       title: 'Language',
@@ -347,26 +332,6 @@ class SettingsPage extends StatelessWidget {
         ],
       ),
       child: Column(children: children),
-    );
-  }
-
-  Widget _buildSwitchTile({
-    required IconData icon,
-    required String title,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-  }) {
-    return ListTile(
-      leading: Icon(icon, color: const Color(0xFF2F92D0), size: 24),
-      title: Text(
-        title,
-        style: GoogleFonts.montserrat(fontWeight: FontWeight.w500),
-      ),
-      trailing: Switch(
-        value: value,
-        onChanged: onChanged,
-        activeThumbColor: const Color(0xFF2F92D0),
-      ),
     );
   }
 

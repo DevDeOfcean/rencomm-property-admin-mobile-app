@@ -7,9 +7,11 @@ import '../../blocs/tenant/tenant_bloc.dart';
 import '../../blocs/staff/staff_bloc.dart';
 import '../../blocs/property/property_bloc.dart';
 import 'package:admin_mobile_app/core/models/property_model.dart';
+import 'package:admin_mobile_app/core/utils/permission_helper.dart';
 import '../../blocs/role/role_bloc.dart';
 
 import 'package:admin_mobile_app/core/models/user_model.dart';
+import 'package:admin_mobile_app/core/models/department_model.dart';
 import 'package:admin_mobile_app/core/models/tenant_model.dart';
 import 'package:admin_mobile_app/core/utils/validators.dart';
 import '../../blocs/department/department_bloc.dart';
@@ -61,7 +63,8 @@ class _AddPersonPageState extends State<AddPersonPage> {
   List<RoomModel> _availableRooms = [];
 
   String? _selectedRoleId;
-  String? _selectedDepartment;
+  final List<String> _selectedDepartments = [];
+  bool _departmentValidationAttempted = false;
   int? _lastOperationTimestamp;
 
   String _securityPaymentMethod = 'cash';
@@ -87,8 +90,13 @@ class _AddPersonPageState extends State<AddPersonPage> {
     if (_role == AppConstants.tenant || widget.person is TenantModel) {
       context.read<PropertyBloc>().add(const LoadProperties());
     }
-    context.read<RoleBloc>().add(const LoadRoles());
-    context.read<DepartmentBloc>().add(LoadDepartments());
+    final isStaff = _role == AppConstants.staff || widget.person is UserModel;
+    if (isStaff) {
+      context.read<RoleBloc>().add(const LoadRoles());
+      if (PermissionHelper.hasPermission(context, 'view_departments')) {
+        context.read<DepartmentBloc>().add(LoadDepartments());
+      }
+    }
 
     if (widget.person != null) {
       _isEditing = true;
@@ -98,7 +106,8 @@ class _AddPersonPageState extends State<AddPersonPage> {
         final tenant = widget.person as TenantModel;
         _nameController.text = tenant.name;
         _emailController.text = tenant.email ?? '';
-        _phoneController.text = _stripCountryDialCode(tenant.phone, currentCountry);
+        _phoneController.text =
+            _stripCountryDialCode(tenant.phone, currentCountry);
         _qatarIdController.text = tenant.qatarId ?? '';
         _rentAmountController.text = tenant.rentAmount.toString();
         _securityDepositController.text = tenant.securityDeposit.toString();
@@ -137,11 +146,12 @@ class _AddPersonPageState extends State<AddPersonPage> {
         final staff = widget.person as UserModel;
         _nameController.text = staff.name;
         _emailController.text = staff.email;
-        _phoneController.text = _stripCountryDialCode(staff.phone, currentCountry);
+        _phoneController.text =
+            _stripCountryDialCode(staff.phone, currentCountry);
         _employeeIdController.text = staff.employeeId ?? '';
         _selectedRoleId = staff
             .roleId; // This works if roles load quickly or checking ID correspondence
-        _selectedDepartment = staff.department;
+        _selectedDepartments.addAll(staff.departments);
       }
     }
   }
@@ -165,6 +175,64 @@ class _AddPersonPageState extends State<AddPersonPage> {
 
   void _amountControllerDispose() {
     _rentAmountController.dispose();
+  }
+
+  Future<void> _selectDepartments(List<DepartmentModel> departments) async {
+    final selectedDepartments = _selectedDepartments.toSet();
+    final result = await showDialog<List<String>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Select Departments'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: departments.isEmpty
+                ? const Text('No departments are available.')
+                : ListView(
+                    shrinkWrap: true,
+                    children: departments
+                        .map(
+                          (department) => CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(department.name),
+                            value:
+                                selectedDepartments.contains(department.name),
+                            onChanged: (selected) {
+                              setDialogState(() {
+                                if (selected == true) {
+                                  selectedDepartments.add(department.name);
+                                } else {
+                                  selectedDepartments.remove(department.name);
+                                }
+                              });
+                            },
+                          ),
+                        )
+                        .toList(),
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, selectedDepartments.toList()),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() {
+        _selectedDepartments
+          ..clear()
+          ..addAll(result);
+      });
+    }
   }
 
   List<RoomModel> _getRoomsForProperty(PropertyModel? property) {
@@ -284,9 +352,25 @@ class _AddPersonPageState extends State<AddPersonPage> {
   }
 
   void _savePerson() {
-    if (_formKey.currentState!.validate()) {
+    final isFormValid = _formKey.currentState!.validate();
+    final hasRequiredDepartments =
+        _role != AppConstants.staff || _selectedDepartments.isNotEmpty;
+    if (!hasRequiredDepartments) {
+      setState(() {
+        _departmentValidationAttempted = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Select at least one department'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+
+    if (isFormValid && hasRequiredDepartments) {
       final currentCountry = context.read<SettingsBloc>().state.country;
-      final formattedPhone = _formatPhoneWithDialCode(_phoneController.text, currentCountry);
+      final formattedPhone =
+          _formatPhoneWithDialCode(_phoneController.text, currentCountry);
 
       if (_role == AppConstants.tenant) {
         final tenantData = {
@@ -324,7 +408,7 @@ class _AddPersonPageState extends State<AddPersonPage> {
           'role': AppConstants.staff,
           'employeeId': _employeeIdController.text,
           'roleId': _selectedRoleId,
-          'department': _selectedDepartment ?? '',
+          'departments': List<String>.from(_selectedDepartments),
         };
 
         if (_selectedRoleId == null) {
@@ -387,7 +471,8 @@ class _AddPersonPageState extends State<AddPersonPage> {
                       prefixIcon: const Icon(Icons.person),
                       border: const OutlineInputBorder(),
                     ),
-                    validator: (value) => Validators.required(context, value, fieldName: AppLocalizations.of(context)!.fullName),
+                    validator: (value) => Validators.required(context, value,
+                        fieldName: AppLocalizations.of(context)!.fullName),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -411,22 +496,31 @@ class _AddPersonPageState extends State<AddPersonPage> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(currentCountry.flag, style: const TextStyle(fontSize: 18)),
+                            Text(currentCountry.flag,
+                                style: const TextStyle(fontSize: 18)),
                             const SizedBox(width: 4),
                             Text(
                               currentCountry.dialCode,
                               style: GoogleFonts.montserrat(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 14,
-                                color: Theme.of(context).textTheme.bodyMedium?.color,
+                                color: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.color,
                               ),
                             ),
                             const SizedBox(width: 6),
-                            Container(width: 1, height: 20, color: Colors.grey.withValues(alpha: 0.3)),
+                            Container(
+                                width: 1,
+                                height: 20,
+                                color: Colors.grey.withValues(alpha: 0.3)),
                           ],
                         ),
                       ),
-                      hintText: currentCountry.code == 'QA' ? '5512 3456' : 'Phone number',
+                      hintText: currentCountry.code == 'QA'
+                          ? '5512 3456'
+                          : 'Phone number',
                       border: const OutlineInputBorder(),
                     ),
                     validator: (value) {
@@ -466,8 +560,10 @@ class _AddPersonPageState extends State<AddPersonPage> {
                           final allProperties = state.properties;
 
                           // Pre-fill available rooms if property is already set
-                          if (_availableRooms.isEmpty && _assignedPropertyId != null) {
-                            final prop = _findProperty(allProperties, _assignedPropertyId);
+                          if (_availableRooms.isEmpty &&
+                              _assignedPropertyId != null) {
+                            final prop = _findProperty(
+                                allProperties, _assignedPropertyId);
                             if (prop != null) {
                               _availableRooms = _getRoomsForProperty(prop);
                               if (_assignedRoomId != null &&
@@ -486,30 +582,37 @@ class _AddPersonPageState extends State<AddPersonPage> {
                                   if (selectedRoom.defaultDeposit != null &&
                                       selectedRoom.defaultDeposit! > 0) {
                                     final dep = selectedRoom.defaultDeposit!;
-                                    _securityDepositController.text = (dep % 1 == 0)
-                                        ? dep.toInt().toString()
-                                        : dep.toString();
+                                    _securityDepositController.text =
+                                        (dep % 1 == 0)
+                                            ? dep.toInt().toString()
+                                            : dep.toString();
                                   }
                                 }
                               }
                             }
                           }
 
-                          final selectedProperty = _findProperty(allProperties, _assignedPropertyId);
-                          final currency = selectedProperty?.currency ?? currentCountry.currency;
+                          final selectedProperty =
+                              _findProperty(allProperties, _assignedPropertyId);
+                          final currency = selectedProperty?.currency ??
+                              currentCountry.currency;
 
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               DropdownButtonFormField<String>(
                                 isExpanded: true,
-                                key: ValueKey('prop_${_assignedPropertyId ?? 'none'}'),
-                                initialValue: allProperties.any((p) => p.id == _assignedPropertyId)
+                                key: ValueKey(
+                                    'prop_${_assignedPropertyId ?? 'none'}'),
+                                initialValue: allProperties
+                                        .any((p) => p.id == _assignedPropertyId)
                                     ? _assignedPropertyId
                                     : null,
                                 decoration: InputDecoration(
-                                  labelText: AppLocalizations.of(context)!.assignProperty,
-                                  prefixIcon: const Icon(Icons.home_work_outlined),
+                                  labelText: AppLocalizations.of(context)!
+                                      .assignProperty,
+                                  prefixIcon:
+                                      const Icon(Icons.home_work_outlined),
                                   border: const OutlineInputBorder(),
                                 ),
                                 items: allProperties
@@ -527,8 +630,10 @@ class _AddPersonPageState extends State<AddPersonPage> {
                                   setState(() {
                                     _assignedPropertyId = value;
                                     _assignedRoomId = null;
-                                    final property = _findProperty(allProperties, value);
-                                    _availableRooms = _getRoomsForProperty(property);
+                                    final property =
+                                        _findProperty(allProperties, value);
+                                    _availableRooms =
+                                        _getRoomsForProperty(property);
                                     if (!_isEditing) {
                                       _rentAmountController.clear();
                                       _securityDepositController.clear();
@@ -538,7 +643,8 @@ class _AddPersonPageState extends State<AddPersonPage> {
                                 validator: (value) {
                                   if (_role == AppConstants.tenant &&
                                       (value == null || value == 'None')) {
-                                    return AppLocalizations.of(context)!.pleaseSelectAProperty;
+                                    return AppLocalizations.of(context)!
+                                        .pleaseSelectAProperty;
                                   }
                                   return null;
                                 },
@@ -546,36 +652,48 @@ class _AddPersonPageState extends State<AddPersonPage> {
                               const SizedBox(height: 16),
                               DropdownButtonFormField<String>(
                                 isExpanded: true,
-                                key: ValueKey('room_${_assignedPropertyId ?? 'none'}_${_availableRooms.length}_${_assignedRoomId ?? 'none'}'),
-                                initialValue: _availableRooms.any((r) => r.id == _assignedRoomId)
+                                key: ValueKey(
+                                    'room_${_assignedPropertyId ?? 'none'}_${_availableRooms.length}_${_assignedRoomId ?? 'none'}'),
+                                initialValue: _availableRooms
+                                        .any((r) => r.id == _assignedRoomId)
                                     ? _assignedRoomId
                                     : null,
                                 decoration: InputDecoration(
                                   labelText: AppLocalizations.of(context)!.room,
-                                  prefixIcon: const Icon(Icons.meeting_room_outlined),
+                                  prefixIcon:
+                                      const Icon(Icons.meeting_room_outlined),
                                   border: const OutlineInputBorder(),
                                 ),
                                 items: _availableRooms.map((room) {
                                   String pricingHint = '';
-                                  if (room.defaultRent != null && room.defaultRent! > 0) {
-                                    final rentFormatted = room.defaultRent! % 1 == 0
-                                        ? room.defaultRent!.toInt().toString()
-                                        : room.defaultRent.toString();
+                                  if (room.defaultRent != null &&
+                                      room.defaultRent! > 0) {
+                                    final rentFormatted =
+                                        room.defaultRent! % 1 == 0
+                                            ? room.defaultRent!
+                                                .toInt()
+                                                .toString()
+                                            : room.defaultRent.toString();
                                     pricingHint = ' ($currency $rentFormatted)';
                                   }
 
                                   String occupancyHint = '';
                                   if (room.tenants.length > 1) {
-                                    occupancyHint = ' · Shared (${room.tenants.length} tenants)';
+                                    occupancyHint =
+                                        ' · Shared (${room.tenants.length} tenants)';
                                   } else if (room.tenants.length == 1) {
-                                    occupancyHint = ' · 1 tenant (${room.tenants.first.name})';
+                                    occupancyHint =
+                                        ' · 1 tenant (${room.tenants.first.name})';
                                   } else if (room.activeTenantsCount > 0) {
-                                    occupancyHint = ' · Occupied (${room.activeTenantsCount})';
+                                    occupancyHint =
+                                        ' · Occupied (${room.activeTenantsCount})';
                                   } else {
                                     occupancyHint = ' · Vacant';
                                   }
 
-                                  final floorHint = room.floorName != null ? ' - ${room.floorName}' : '';
+                                  final floorHint = room.floorName != null
+                                      ? ' - ${room.floorName}'
+                                      : '';
 
                                   return DropdownMenuItem(
                                     value: room.id,
@@ -585,55 +703,78 @@ class _AddPersonPageState extends State<AddPersonPage> {
                                     ),
                                   );
                                 }).toList(),
-                                onChanged: (_assignedPropertyId == null || _availableRooms.isEmpty)
+                                onChanged: (_assignedPropertyId == null ||
+                                        _availableRooms.isEmpty)
                                     ? null
                                     : (value) {
                                         setState(() {
                                           _assignedRoomId = value;
                                           if (value != null) {
-                                            final selectedRoom = _findRoom(_availableRooms, value);
+                                            final selectedRoom = _findRoom(
+                                                _availableRooms, value);
                                             if (selectedRoom != null) {
-                                              if (selectedRoom.defaultRent != null &&
-                                                  selectedRoom.defaultRent! > 0) {
-                                                final rent = selectedRoom.defaultRent!;
-                                                _rentAmountController.text = (rent % 1 == 0)
-                                                    ? rent.toInt().toString()
-                                                    : rent.toString();
+                                              if (selectedRoom.defaultRent !=
+                                                      null &&
+                                                  selectedRoom.defaultRent! >
+                                                      0) {
+                                                final rent =
+                                                    selectedRoom.defaultRent!;
+                                                _rentAmountController.text =
+                                                    (rent % 1 == 0)
+                                                        ? rent
+                                                            .toInt()
+                                                            .toString()
+                                                        : rent.toString();
                                               }
-                                              if (selectedRoom.defaultDeposit != null &&
-                                                  selectedRoom.defaultDeposit! > 0) {
-                                                final dep = selectedRoom.defaultDeposit!;
-                                                _securityDepositController.text = (dep % 1 == 0)
-                                                    ? dep.toInt().toString()
-                                                    : dep.toString();
+                                              if (selectedRoom.defaultDeposit !=
+                                                      null &&
+                                                  selectedRoom.defaultDeposit! >
+                                                      0) {
+                                                final dep = selectedRoom
+                                                    .defaultDeposit!;
+                                                _securityDepositController
+                                                        .text =
+                                                    (dep % 1 == 0)
+                                                        ? dep.toInt().toString()
+                                                        : dep.toString();
                                               }
                                             }
                                           }
                                         });
                                       },
                                 hint: Text(_assignedPropertyId == null
-                                    ? AppLocalizations.of(context)!.selectPropertyFirst
+                                    ? AppLocalizations.of(context)!
+                                        .selectPropertyFirst
                                     : (_availableRooms.isEmpty
-                                        ? AppLocalizations.of(context)!.noRoomsAvailable
-                                        : AppLocalizations.of(context)!.selectRoom)),
+                                        ? AppLocalizations.of(context)!
+                                            .noRoomsAvailable
+                                        : AppLocalizations.of(context)!
+                                            .selectRoom)),
                                 disabledHint: Text(_assignedPropertyId == null
-                                    ? AppLocalizations.of(context)!.selectPropertyFirst
-                                    : AppLocalizations.of(context)!.noRoomsAvailable),
+                                    ? AppLocalizations.of(context)!
+                                        .selectPropertyFirst
+                                    : AppLocalizations.of(context)!
+                                        .noRoomsAvailable),
                                 validator: (value) {
-                                  if (_role == AppConstants.tenant && value == null) {
-                                    return AppLocalizations.of(context)!.pleaseSelectARoom;
+                                  if (_role == AppConstants.tenant &&
+                                      value == null) {
+                                    return AppLocalizations.of(context)!
+                                        .pleaseSelectARoom;
                                   }
                                   return null;
                                 },
                               ),
                               if (_assignedRoomId != null)
-                                _buildCoTenantNotice(_findRoom(_availableRooms, _assignedRoomId)),
+                                _buildCoTenantNotice(_findRoom(
+                                    _availableRooms, _assignedRoomId)),
                             ],
                           );
                         } else if (state is PropertyLoading) {
-                          return const Center(child: CircularProgressIndicator());
+                          return const Center(
+                              child: CircularProgressIndicator());
                         } else {
-                          return Text(AppLocalizations.of(context)!.failedToLoadProperties);
+                          return Text(AppLocalizations.of(context)!
+                              .failedToLoadProperties);
                         }
                       },
                     ),
@@ -645,7 +786,8 @@ class _AddPersonPageState extends State<AddPersonPage> {
                             controller: _rentAmountController,
                             keyboardType: TextInputType.number,
                             decoration: InputDecoration(
-                              labelText: AppLocalizations.of(context)!.rentAmount,
+                              labelText:
+                                  AppLocalizations.of(context)!.rentAmount,
                               prefixIcon: const Icon(Icons.payments_outlined),
                               border: const OutlineInputBorder(),
                             ),
@@ -681,7 +823,8 @@ class _AddPersonPageState extends State<AddPersonPage> {
                           border: OutlineInputBorder(),
                         ),
                         validator: (value) {
-                          if (!_isRecurring && (value == null || value.isEmpty)) {
+                          if (!_isRecurring &&
+                              (value == null || value.isEmpty)) {
                             return AppLocalizations.of(context)!.required;
                           }
                           return null;
@@ -693,8 +836,10 @@ class _AddPersonPageState extends State<AddPersonPage> {
                       controller: _securityDepositController,
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
-                        labelText: AppLocalizations.of(context)!.securityDeposit,
-                        prefixIcon: const Icon(Icons.account_balance_wallet_outlined),
+                        labelText:
+                            AppLocalizations.of(context)!.securityDeposit,
+                        prefixIcon:
+                            const Icon(Icons.account_balance_wallet_outlined),
                         border: const OutlineInputBorder(),
                       ),
                       validator: null,
@@ -704,7 +849,9 @@ class _AddPersonPageState extends State<AddPersonPage> {
                     ),
                     if (!_isEditing &&
                         _securityDepositController.text.isNotEmpty &&
-                        (double.tryParse(_securityDepositController.text) ?? 0) > 0) ...[
+                        (double.tryParse(_securityDepositController.text) ??
+                                0) >
+                            0) ...[
                       const SizedBox(height: 16),
                       DropdownButtonFormField<String>(
                         initialValue: _securityPaymentMethod,
@@ -809,53 +956,47 @@ class _AddPersonPageState extends State<AddPersonPage> {
                       },
                     ),
                     const SizedBox(height: 16),
-                    BlocBuilder<DepartmentBloc, DepartmentState>(
-                      builder: (context, state) {
-                        final List<DropdownMenuItem<String?>> deptItems = [
-                          const DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text('No Department (General)'),
-                          ),
-                        ];
+                    if (PermissionHelper.hasPermission(
+                        context, 'view_departments'))
+                      BlocBuilder<DepartmentBloc, DepartmentState>(
+                        builder: (context, state) {
+                          final departments = state is DepartmentLoaded
+                              ? state.departments
+                              : const <DepartmentModel>[];
+                          final departmentLabel = _selectedDepartments.isEmpty
+                              ? 'Select at least one department'
+                              : _selectedDepartments.join(', ');
 
-                        if (state is DepartmentLoaded) {
-                          for (final dept in state.departments) {
-                            deptItems.add(
-                              DropdownMenuItem<String?>(
-                                value: dept.name,
-                                child: Text(
-                                  dept.name,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                          return InputDecorator(
+                            decoration: InputDecoration(
+                              labelText: 'Departments *',
+                              errorText: _departmentValidationAttempted &&
+                                      _selectedDepartments.isEmpty
+                                  ? 'At least one department is required'
+                                  : null,
+                              prefixIcon: Icon(Icons.business_outlined),
+                              border: OutlineInputBorder(),
+                            ),
+                            child: InkWell(
+                              onTap: () => _selectDepartments(departments),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      state is DepartmentLoading
+                                          ? 'Loading departments...'
+                                          : departmentLabel,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const Icon(Icons.arrow_drop_down),
+                                ],
                               ),
-                            );
-                          }
-                        }
-
-                        final bool isKnownDept = state is DepartmentLoaded &&
-                            state.departments
-                                .any((d) => d.name == _selectedDepartment);
-
-                        return DropdownButtonFormField<String?>(
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Department (Optional)',
-                            prefixIcon: Icon(Icons.business_outlined),
-                            border: OutlineInputBorder(),
-                          ),
-                          items: deptItems,
-                          initialValue: isKnownDept ? _selectedDepartment : null,
-                          onChanged: (val) {
-                            setState(() {
-                              _selectedDepartment = val;
-                            });
-                          },
-                          hint: state is DepartmentLoading
-                              ? const Text('Loading departments...')
-                              : const Text('Select Department (Optional)'),
-                        );
-                      },
-                    ),
+                            ),
+                          );
+                        },
+                      ),
                     if (!_isEditing) ...[
                       const SizedBox(height: 16),
                       TextFormField(

@@ -28,7 +28,10 @@ class AuthenticationFailure extends Failure {
   const AuthenticationFailure(super.message);
 }
 
+class SubscriptionRequiredFailure extends Failure {
+  const SubscriptionRequiredFailure(super.message);
+}
+
 class ValidationFailure extends Failure {
   const ValidationFailure(super.message);
 }
-

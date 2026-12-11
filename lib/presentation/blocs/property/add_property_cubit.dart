@@ -3,6 +3,7 @@ import 'package:equatable/equatable.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/models/property_model.dart';
+import '../../../../core/utils/media_upload_limits.dart';
 
 part 'add_property_state.dart';
 
@@ -49,9 +50,17 @@ class AddPropertyCubit extends Cubit<AddPropertyState> {
     // Determine room types: default base types according to property type + any custom existing types
     final List<String> roomTypesList = [];
     if (property.type.toUpperCase() == AppConstants.propertyTypeVilla) {
-      roomTypesList.addAll(['Master Bedroom', 'Bedroom', 'Guest Room', 'Maid Room', 'Suite', 'Studio']);
+      roomTypesList.addAll([
+        'Master Bedroom',
+        'Bedroom',
+        'Guest Room',
+        'Maid Room',
+        'Suite',
+        'Studio'
+      ]);
     } else {
-      roomTypesList.addAll(['1 BHK', '2 BHK', '3 BHK', 'Studio', 'Master Bedroom', 'Standard']);
+      roomTypesList.addAll(
+          ['1 BHK', '2 BHK', '3 BHK', 'Studio', 'Master Bedroom', 'Standard']);
     }
     for (var t in existingTypes) {
       if (!roomTypesList.any((x) => x.toLowerCase() == t.toLowerCase())) {
@@ -64,6 +73,12 @@ class AddPropertyCubit extends Cubit<AddPropertyState> {
       selectedType: property.type,
       description: property.description ?? '',
       address: property.address ?? '',
+      lat: property.lat ?? '',
+      long: property.long ?? '',
+      country: property.country ?? '',
+      stateText: property.state ?? '',
+      city: property.city ?? '',
+      pincode: property.pincode ?? '',
       buildingFloors: initialFloors,
       propertyExpenses: initialExpenses,
       managerName: property.managerName,
@@ -71,6 +86,8 @@ class AddPropertyCubit extends Cubit<AddPropertyState> {
       managerEmail: property.managerEmail,
       availableRoomTypes: roomTypesList,
       amenities: property.amenities,
+      amenityIcons: property.amenityIcons,
+      existingMedia: property.images,
     ));
   }
 
@@ -123,14 +140,28 @@ class AddPropertyCubit extends Cubit<AddPropertyState> {
     List<String> types = List<String>.from(state.availableRoomTypes);
     // If switching between Flat and Villa, adapt the default room types
     if (type.toUpperCase() == AppConstants.propertyTypeVilla) {
-      const villaDefaults = ['Master Bedroom', 'Bedroom', 'Guest Room', 'Maid Room', 'Suite', 'Studio'];
+      const villaDefaults = [
+        'Master Bedroom',
+        'Bedroom',
+        'Guest Room',
+        'Maid Room',
+        'Suite',
+        'Studio'
+      ];
       for (final vd in villaDefaults) {
         if (!types.any((t) => t.toLowerCase() == vd.toLowerCase())) {
           types.add(vd);
         }
       }
     } else {
-      const flatDefaults = ['1 BHK', '2 BHK', '3 BHK', 'Studio', 'Master Bedroom', 'Standard'];
+      const flatDefaults = [
+        '1 BHK',
+        '2 BHK',
+        '3 BHK',
+        'Studio',
+        'Master Bedroom',
+        'Standard'
+      ];
       for (final fd in flatDefaults) {
         if (!types.any((t) => t.toLowerCase() == fd.toLowerCase())) {
           types.add(fd);
@@ -149,23 +180,58 @@ class AddPropertyCubit extends Cubit<AddPropertyState> {
     emit(state.copyWith(currency: currency, errorMessage: null));
   }
 
-  // --- Image Management ---
-  Future<void> pickImages() async {
+  // --- Property media management ---
+  Future<void> pickMedia() async {
     final ImagePicker picker = ImagePicker();
-    final List<XFile> selectedImages = await picker.pickMultiImage();
-    if (selectedImages.isNotEmpty) {
-      final List<XFile> currentImages = List<XFile>.from(state.images);
-      currentImages.addAll(selectedImages);
-      // Limit to 5 images
-      final updatedImages = currentImages.take(5).toList();
-      emit(state.copyWith(images: updatedImages, errorMessage: null));
+    final selectedMedia = await picker.pickMultipleMedia();
+    if (selectedMedia.isNotEmpty) {
+      final validMedia = <XFile>[];
+      final oversizedMedia = <XFile>[];
+      for (final media in selectedMedia) {
+        if (await media.length() <= MediaUploadLimits.maxBytesFor(media.name)) {
+          validMedia.add(media);
+        } else {
+          oversizedMedia.add(media);
+        }
+      }
+
+      final remainingSlots =
+          5 - state.existingMedia.length - state.selectedMedia.length;
+      if (remainingSlots <= 0) {
+        emit(state.copyWith(
+          errorMessage: 'A property can have up to 5 media files.',
+        ));
+        return;
+      }
+
+      final additions = validMedia.take(remainingSlots);
+      final messages = <String>[
+        if (oversizedMedia.isNotEmpty)
+          MediaUploadLimits.limitMessage(oversizedMedia.first.name),
+        if (validMedia.length > remainingSlots)
+          'Only 5 media files can be added to a property.',
+      ];
+      emit(state.copyWith(
+        selectedMedia: [...state.selectedMedia, ...additions],
+        errorMessage: messages.isEmpty ? null : messages.join(' '),
+      ));
     }
   }
 
-  void removeImage(int index) {
-    final currentImages = List<XFile>.from(state.images);
-    currentImages.removeAt(index);
-    emit(state.copyWith(images: currentImages, errorMessage: null));
+  void removeSelectedMedia(int index) {
+    final selectedMedia = List<XFile>.from(state.selectedMedia);
+    selectedMedia.removeAt(index);
+    emit(state.copyWith(
+      selectedMedia: selectedMedia,
+    ));
+  }
+
+  void removeExistingMedia(int index) {
+    final existingMedia = List<String>.from(state.existingMedia);
+    existingMedia.removeAt(index);
+    emit(state.copyWith(
+      existingMedia: existingMedia,
+    ));
   }
 
   // --- Flat / Room Management ---
@@ -210,14 +276,17 @@ class AddPropertyCubit extends Cubit<AddPropertyState> {
 
   void addUnitToFloor(int floorIndex, Map<String, dynamic> unitData) {
     final newFloors = List<Map<String, dynamic>>.from(state.buildingFloors);
-    final rooms = List<Map<String, dynamic>>.from(newFloors[floorIndex]['rooms']);
+    final rooms =
+        List<Map<String, dynamic>>.from(newFloors[floorIndex]['rooms']);
     rooms.add(unitData);
     newFloors[floorIndex] = {...newFloors[floorIndex], 'rooms': rooms};
 
     // If unitData['type'] is a new custom type, also add it to available room types
     final String rType = (unitData['type'] ?? '').toString().trim();
     List<String>? updatedTypes;
-    if (rType.isNotEmpty && !state.availableRoomTypes.any((t) => t.toLowerCase() == rType.toLowerCase())) {
+    if (rType.isNotEmpty &&
+        !state.availableRoomTypes
+            .any((t) => t.toLowerCase() == rType.toLowerCase())) {
       updatedTypes = List<String>.from(state.availableRoomTypes)..add(rType);
     }
 
@@ -229,25 +298,14 @@ class AddPropertyCubit extends Cubit<AddPropertyState> {
 
   void removeUnitFromFloor(int floorIndex, int roomIndex) {
     final newFloors = List<Map<String, dynamic>>.from(state.buildingFloors);
-    final rooms = List<Map<String, dynamic>>.from(newFloors[floorIndex]['rooms']);
+    final rooms =
+        List<Map<String, dynamic>>.from(newFloors[floorIndex]['rooms']);
     rooms.removeAt(roomIndex);
     newFloors[floorIndex] = {...newFloors[floorIndex], 'rooms': rooms};
     emit(state.copyWith(buildingFloors: newFloors));
   }
-  
+
   // --- Expense Management ---
-  void addPropertyExpense(String name, double amount) {
-    final expenses = List<Map<String, dynamic>>.from(state.propertyExpenses);
-    expenses.add({'name': name, 'amount': amount});
-    emit(state.copyWith(propertyExpenses: expenses));
-  }
-
-  void removePropertyExpense(int index) {
-    final expenses = List<Map<String, dynamic>>.from(state.propertyExpenses);
-    expenses.removeAt(index);
-    emit(state.copyWith(propertyExpenses: expenses));
-  }
-
   // Navigation & Validation
   bool validateStep1() {
     if (state.name.trim().isEmpty) {
@@ -267,11 +325,13 @@ class AddPropertyCubit extends Cubit<AddPropertyState> {
       emit(state.copyWith(errorMessage: 'Please add at least one floor'));
       return false;
     }
-    // Check if every floor has at least one room? 
+    // Check if every floor has at least one room?
     // Usually properties need at least one room
-    bool hasAnyRoom = state.buildingFloors.any((floor) => (floor['rooms'] as List).isNotEmpty);
+    bool hasAnyRoom = state.buildingFloors
+        .any((floor) => (floor['rooms'] as List).isNotEmpty);
     if (!hasAnyRoom) {
-      emit(state.copyWith(errorMessage: 'Please add at least one room/unit to the property'));
+      emit(state.copyWith(
+          errorMessage: 'Please add at least one room/unit to the property'));
       return false;
     }
     emit(state.copyWith(errorMessage: null));
@@ -281,8 +341,6 @@ class AddPropertyCubit extends Cubit<AddPropertyState> {
   void nextStep() {
     if (state.currentStep == 1 && validateStep1()) {
       emit(state.copyWith(currentStep: 2));
-    } else if (state.currentStep == 2 && validateStep2()) {
-      emit(state.copyWith(currentStep: 3));
     }
   }
 
@@ -311,8 +369,14 @@ class AddPropertyCubit extends Cubit<AddPropertyState> {
       'floors': state.buildingFloors,
       'propertyExpenses': state.propertyExpenses,
       'status': 'Active',
-      'images': state.images,
+      'existingMedia': state.existingMedia,
+      'images': state.selectedMedia,
       'amenities': state.amenities,
+      'amenityIcons': Map.fromEntries(
+        state.amenityIcons.entries.where(
+          (entry) => state.amenities.contains(entry.key),
+        ),
+      ),
     };
 
     return propertyData;
@@ -328,16 +392,35 @@ class AddPropertyCubit extends Cubit<AddPropertyState> {
     emit(state.copyWith(amenities: current));
   }
 
-  void addCustomAmenity(String amenity) {
+  void addCustomAmenity(String amenity, {String? iconId}) {
     final trimmed = amenity.trim();
     if (trimmed.isNotEmpty && !state.amenities.contains(trimmed)) {
-      emit(state.copyWith(amenities: [...state.amenities, trimmed]));
+      final amenityIcons = Map<String, String>.from(state.amenityIcons);
+      if (iconId != null && iconId.isNotEmpty) {
+        amenityIcons[trimmed] = iconId;
+      }
+      emit(state.copyWith(
+        amenities: [...state.amenities, trimmed],
+        amenityIcons: amenityIcons,
+      ));
     }
+  }
+
+  void setAmenityIcon(String amenity, String? iconId) {
+    final amenityIcons = Map<String, String>.from(state.amenityIcons);
+    if (iconId == null || iconId.isEmpty) {
+      amenityIcons.remove(amenity);
+    } else {
+      amenityIcons[amenity] = iconId;
+    }
+    emit(state.copyWith(amenityIcons: amenityIcons));
   }
 
   void removeAmenity(String amenity) {
     final current = List<String>.from(state.amenities);
     current.remove(amenity);
-    emit(state.copyWith(amenities: current));
+    final amenityIcons = Map<String, String>.from(state.amenityIcons)
+      ..remove(amenity);
+    emit(state.copyWith(amenities: current, amenityIcons: amenityIcons));
   }
 }

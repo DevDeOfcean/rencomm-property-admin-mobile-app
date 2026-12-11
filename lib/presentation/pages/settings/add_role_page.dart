@@ -3,6 +3,7 @@ import 'package:admin_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../core/constants/role_permissions.dart';
 import '../../blocs/role/role_bloc.dart';
 import '../../../core/extensions/string_extensions.dart';
 
@@ -31,45 +32,6 @@ class _AddRolePageState extends State<AddRolePage> {
     }
   }
 
-  // Grouped permissions for better UI structure
-  final Map<String, List<String>> _groupedPermissions = {
-    'Dashboard & Analytics': ['view_analytics'],
-    'Properties': [
-      'view_properties',
-      'add_properties',
-      'edit_properties',
-      'delete_properties',
-    ],
-    'Tenants': [
-      'view_tenants',
-      'add_tenants',
-      'edit_tenants',
-      'delete_tenants',
-    ],
-    'Staff': [
-      'view_staffs',
-      'add_staffs',
-      'edit_staffs',
-      'delete_staffs',
-    ],
-    'Payments': [
-      'view_payments',
-      'add_payments',
-      'edit_payments',
-      'delete_payments',
-    ],
-    'Settings': [
-      'manage_roles',
-      'change_password',
-    ],
-    'Amenities': [
-      'view_amenities',
-      'add_amenities',
-      'edit_amenities',
-      'delete_amenities',
-    ],
-  };
-
   IconData _getCategoryIcon(String category) {
     switch (category) {
       case 'Dashboard & Analytics':
@@ -82,8 +44,16 @@ class _AddRolePageState extends State<AddRolePage> {
         return Icons.badge;
       case 'Payments':
         return Icons.payment;
-      case 'Settings':
+      case 'Repairs & Services':
+        return Icons.build;
+      case 'Departments':
+        return Icons.business;
+      case 'Roles & Settings':
         return Icons.settings;
+      case 'Expenses':
+        return Icons.receipt_long;
+      case 'Enquiries':
+        return Icons.question_answer_outlined;
       case 'Amenities':
         return Icons.handyman;
       default:
@@ -226,7 +196,7 @@ class _AddRolePageState extends State<AddRolePage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  ..._groupedPermissions.entries.map((entry) {
+                  ...RolePermissions.groups.entries.map((entry) {
                     final category = entry.key;
                     final permissions = entry.value;
 

@@ -15,6 +15,7 @@ class PropertyModel extends Equatable {
   final String? currency;
   final List<String> images;
   final List<String> amenities;
+  final Map<String, String> amenityIcons;
   final String status; // Active / Inactive
   final String createdAt;
   final String updatedAt;
@@ -43,6 +44,7 @@ class PropertyModel extends Equatable {
     this.currency,
     this.images = const [],
     this.amenities = const [],
+    this.amenityIcons = const {},
     this.status = 'Active',
     required this.createdAt,
     required this.updatedAt,
@@ -73,6 +75,9 @@ class PropertyModel extends Equatable {
       currency: json['currency'],
       images: (json['images'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
       amenities: (json['amenities'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
+      amenityIcons: (json['amenityIcons'] as Map?)
+              ?.map((key, value) => MapEntry(key.toString(), value.toString())) ??
+          const {},
       status: json['status'] ?? 'Active',
       createdAt: json['createdAt'] ?? '',
       updatedAt: json['updatedAt'] ?? '',
@@ -104,6 +109,7 @@ class PropertyModel extends Equatable {
       'currency': currency,
       'images': images,
       'amenities': amenities,
+      'amenityIcons': amenityIcons,
       'status': status,
       'createdAt': createdAt,
       'updatedAt': updatedAt,
@@ -170,7 +176,7 @@ class PropertyModel extends Equatable {
   @override
   List<Object?> get props => [
         id, name, type, description, address, lat, long, country, state, city, pincode,
-        currency, images, amenities, status, createdAt, updatedAt, managerName, managerPhone, managerEmail, createdByName, createdById,
+        currency, images, amenities, amenityIcons, status, createdAt, updatedAt, managerName, managerPhone, managerEmail, createdByName, createdById,
         floors, rooms, propertyExpenses, enquiries
       ];
 }
@@ -221,6 +227,7 @@ class RoomModel extends Equatable {
   final double? defaultRent;
   final double? defaultDeposit;
   final List<String> amenities;
+  final Map<String, String> amenityIcons;
   final List<RoomTenantModel> tenants;
   final List<ExpenseModel> roomExpenses;
   final int activeTenantsCount;
@@ -236,6 +243,7 @@ class RoomModel extends Equatable {
     this.defaultRent,
     this.defaultDeposit,
     this.amenities = const [],
+    this.amenityIcons = const {},
     this.tenants = const [],
     this.roomExpenses = const [],
     this.activeTenantsCount = 0,
@@ -257,6 +265,9 @@ class RoomModel extends Equatable {
       defaultRent: json['defaultRent'] != null ? (json['defaultRent'] as num).toDouble() : null,
       defaultDeposit: json['defaultDeposit'] != null ? (json['defaultDeposit'] as num).toDouble() : null,
       amenities: (json['amenities'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
+      amenityIcons: (json['amenityIcons'] as Map?)
+              ?.map((key, value) => MapEntry(key.toString(), value.toString())) ??
+          const {},
       tenants: rawTenants,
       roomExpenses: (json['roomExpenses'] as List<dynamic>?)?.map((e) => ExpenseModel.fromJson(e)).toList() ?? [],
       activeTenantsCount: rawTenants.isNotEmpty ? rawTenants.length : (json['activeTenantsCount'] ?? 0),
@@ -275,6 +286,7 @@ class RoomModel extends Equatable {
       'defaultRent': defaultRent,
       'defaultDeposit': defaultDeposit,
       'amenities': amenities,
+      'amenityIcons': amenityIcons,
       'tenants': tenants.map((e) => e.toJson()).toList(),
       'roomExpenses': roomExpenses.map((e) => e.toJson()).toList(),
       'activeTenantsCount': activeTenantsCount,
@@ -284,7 +296,7 @@ class RoomModel extends Equatable {
   @override
   List<Object?> get props => [
         id, number, type, floorId, floorName, propertyId, status,
-        defaultRent, defaultDeposit, amenities, tenants, roomExpenses, activeTenantsCount,
+        defaultRent, defaultDeposit, amenities, amenityIcons, tenants, roomExpenses, activeTenantsCount,
       ];
 }
 

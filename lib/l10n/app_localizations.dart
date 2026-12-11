@@ -42,7 +42,25 @@ import 'app_localizations_en.dart';
 ///   # Rest of dependencies
 /// ```
 ///
-
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppLocalizations.supportedLocales
+/// property.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
       : localeName = intl.Intl.canonicalizedLocale(locale.toString());
@@ -781,45 +799,119 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Units/Floor'**
   String get unitsPerFloor;
+
+  /// Room Name option
+  ///
+  /// In en, this message translates to:
+  /// **'Room Name'**
   String get roomName;
 
+  /// Floor Name option
+  ///
+  /// In en, this message translates to:
+  /// **'Floor Name'**
   String get floorName;
 
+  /// Total no.of floors option
+  ///
+  /// In en, this message translates to:
+  /// **'Total no.of floors'**
   String get totalNoOfFloors;
 
+  /// Total no.of units option
+  ///
+  /// In en, this message translates to:
+  /// **'Total no.of units'**
   String get totalNoOfUnits;
 
-
+  /// Location option
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
   String get location;
 
-
+  /// No description provided for @occupied.
+  ///
+  /// In en, this message translates to:
+  /// **'Occupied'**
   String get occupied;
 
-
+  /// Structure option
+  ///
+  /// In en, this message translates to:
+  /// **'Structure'**
   String get structure;
 
+  /// No description provided for @floor.
+  ///
+  /// In en, this message translates to:
+  /// **'Floor'**
   String get floor;
 
+  /// Change Language option
+  ///
+  /// In en, this message translates to:
+  /// **'Change Language'**
   String get changeLanguage;
 
+  /// Total Amount label
+  ///
+  /// In en, this message translates to:
+  /// **'Total Amount'**
   String get totalAmount;
 
+  /// Remaining Due label
+  ///
+  /// In en, this message translates to:
+  /// **'Remaining Due'**
   String get remainingDue;
 
+  /// None option
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
   String get none;
 
+  /// Active option
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
   String get active;
 
+  /// Inactive option
+  ///
+  /// In en, this message translates to:
+  /// **'Inactive'**
   String get inactive;
 
+  /// Not Assigned option
+  ///
+  /// In en, this message translates to:
+  /// **'Not Assigned'**
   String get notAssigned;
 
+  /// Month option
+  ///
+  /// In en, this message translates to:
+  /// **'Month'**
   String get month;
 
+  /// Employment Details option
+  ///
+  /// In en, this message translates to:
+  /// **'Employment Details'**
   String get employmentDetails;
- 
+
+  /// Employee ID option
+  ///
+  /// In en, this message translates to:
+  /// **'Employee ID'**
   String get employeeId;
 
+  /// Department option
+  ///
+  /// In en, this message translates to:
+  /// **'Department'**
   String get department;
 
   /// Tenant option

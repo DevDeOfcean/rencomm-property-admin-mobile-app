@@ -7,9 +7,13 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/models/property_model.dart';
 import '../../../core/models/tenant_model.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/utils/permission_helper.dart';
 import '../../blocs/property/property_bloc.dart';
 import '../../widgets/app_entity_action_menu.dart';
+import '../../widgets/amenity_icon_picker.dart';
 import '../../widgets/confirmation_dialog.dart';
+import '../../widgets/property_media_widgets.dart';
+import 'room_tenants_page.dart';
 import 'edit_property_page.dart';
 import 'manage_floors_rooms_page.dart';
 import '../people/add_person_page.dart';
@@ -23,11 +27,16 @@ class PropertyDetailsPage extends StatefulWidget {
 
 class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   final PageController _pageController = PageController();
+  final TextEditingController _propertyAmenityController =
+      TextEditingController();
+  final TextEditingController _roomAmenityController = TextEditingController();
   int _currentImageIndex = 0;
 
   @override
   void dispose() {
     _pageController.dispose();
+    _propertyAmenityController.dispose();
+    _roomAmenityController.dispose();
     super.dispose();
   }
 
@@ -58,7 +67,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     if (cleanPhone.startsWith('+')) {
       cleanPhone = cleanPhone.substring(1);
     }
-    final message = Uri.encodeComponent('Hello, contacting regarding $entityName');
+    final message =
+        Uri.encodeComponent('Hello, contacting regarding $entityName');
     final uri = Uri.parse('https://wa.me/$cleanPhone?text=$message');
     try {
       if (await canLaunchUrl(uri)) {
@@ -96,12 +106,28 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     );
   }
 
+  Future<void> _addTenantToProperty(PropertyModel property) async {
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute<bool>(
+        builder: (context) => AddPersonPage(
+          initialRole: AppConstants.tenant,
+          initialPropertyId: property.id,
+        ),
+      ),
+    );
+    if (result == true && mounted) {
+      context.read<PropertyBloc>().add(const LoadProperties(isRefresh: true));
+    }
+  }
+
   void _copyToClipboard(String text, String label) {
     Clipboard.setData(ClipboardData(text: text));
     _showToast('$label copied to clipboard');
   }
 
-  void _openFullScreenGallery(List<String> images, int initialIndex, String title) {
+  void _openFullScreenGallery(
+      List<String> images, int initialIndex, String title) {
     if (images.isEmpty) return;
     Navigator.push(
       context,
@@ -179,67 +205,88 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
             iconTheme: const IconThemeData(color: Colors.black87),
             actions: [
               AppEntityActionMenu(
-                onEdit: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) =>
-                          EditPropertyPage(property: currentProp),
-                    ),
-                  );
-                },
+                onEdit:
+                    PermissionHelper.hasPermission(context, 'edit_properties')
+                        ? () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) =>
+                                    EditPropertyPage(property: currentProp),
+                              ),
+                            );
+                          }
+                        : null,
                 editLabel: 'Edit Property',
                 isActive: currentProp.status.toLowerCase() == 'active',
-                onToggleStatus: () {
-                  if (currentProp.status.toLowerCase() == 'active') {
-                    if (currentProp.hasActiveTenants) {
-                      _showCannotInactivateDialog(context);
-                    } else {
-                      _showConfirmation(
-                        context,
-                        currentProp,
-                        'Inactivate',
-                        'Are you sure you want to inactivate this property?',
-                      );
-                    }
-                  } else {
-                    _showConfirmation(
-                      context,
-                      currentProp,
-                      'Activate',
-                      'Are you sure you want to activate this property?',
-                    );
-                  }
-                },
+                onToggleStatus:
+                    PermissionHelper.hasPermission(context, 'edit_properties')
+                        ? () {
+                            if (currentProp.status.toLowerCase() == 'active') {
+                              if (currentProp.hasActiveTenants) {
+                                _showCannotInactivateDialog(context);
+                              } else {
+                                _showConfirmation(
+                                  context,
+                                  currentProp,
+                                  'Inactivate',
+                                  'Are you sure you want to inactivate this property?',
+                                );
+                              }
+                            } else {
+                              _showConfirmation(
+                                context,
+                                currentProp,
+                                'Activate',
+                                'Are you sure you want to activate this property?',
+                              );
+                            }
+                          }
+                        : null,
                 customActions: [
-                  AppActionMenuItem(
-                    label: 'Manage Floors & Units',
-                    icon: Icons.dashboard_customize_outlined,
-                    color: Colors.blue[700],
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) =>
-                              ManageFloorsRoomsPage(property: currentProp),
-                        ),
-                      );
-                    },
-                  ),
-                  AppActionMenuItem(
-                    label: 'Manage Amenities',
-                    icon: Icons.spa_outlined,
-                    color: Colors.teal[700],
-                    onTap: () => _showPropertyAmenitiesDialog(context, currentProp),
-                  ),
+                  if (PermissionHelper.hasPermission(context, 'add_tenants'))
+                    AppActionMenuItem(
+                      label: 'Add Tenant',
+                      icon: Icons.person_add_alt_1_outlined,
+                      color: Colors.green[700],
+                      onTap: () => _addTenantToProperty(currentProp),
+                    ),
+                  if (PermissionHelper.hasPermission(
+                      context, 'edit_properties'))
+                    AppActionMenuItem(
+                      label: 'Manage Floors & Units',
+                      icon: Icons.dashboard_customize_outlined,
+                      color: Colors.blue[700],
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) =>
+                                ManageFloorsRoomsPage(property: currentProp),
+                          ),
+                        );
+                      },
+                    ),
+                  if (PermissionHelper.hasPermission(context, 'edit_amenities'))
+                    AppActionMenuItem(
+                      label: 'Manage Amenities',
+                      icon: Icons.spa_outlined,
+                      color: Colors.teal[700],
+                      onTap: () =>
+                          _showPropertyAmenitiesDialog(context, currentProp),
+                    ),
                 ],
-                onDelete: () => _showDeleteConfirmation(context, currentProp),
+                onDelete:
+                    PermissionHelper.hasPermission(context, 'delete_properties')
+                        ? () => _showDeleteConfirmation(context, currentProp)
+                        : null,
                 deleteLabel: 'Delete Property',
               ),
             ],
           ),
           body: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -285,8 +332,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Row(
           children: [
-            Icon(Icons.warning_amber_rounded,
-                color: Colors.orange, size: 28),
+            Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 28),
             SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -333,10 +379,10 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   }
 
   Widget _buildGalleryHeader(PropertyModel property) {
-    final images = property.images;
-    final hasImages = images.isNotEmpty;
+    final media = property.images;
+    final hasMedia = media.isNotEmpty;
 
-    if (!hasImages) {
+    if (!hasMedia) {
       return Container(
         height: 180,
         decoration: BoxDecoration(
@@ -367,7 +413,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(12),
@@ -430,23 +477,39 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
           children: [
             PageView.builder(
               controller: _pageController,
-              itemCount: images.length,
+              itemCount: media.length,
               onPageChanged: (idx) {
                 setState(() => _currentImageIndex = idx);
               },
               itemBuilder: (context, index) {
                 return GestureDetector(
-                  onTap: () => _openFullScreenGallery(images, index, property.name),
-                  child: Image.network(
-                    images[index],
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      color: Colors.grey.shade200,
-                      child: const Center(
-                        child: Icon(Icons.broken_image, size: 48, color: Colors.grey),
-                      ),
-                    ),
-                  ),
+                  onTap: () =>
+                      _openFullScreenGallery(media, index, property.name),
+                  child: isVideoMedia(media[index])
+                      ? Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            PropertyMediaThumbnail(source: media[index]),
+                            const Center(
+                              child: Icon(
+                                Icons.play_circle_fill,
+                                size: 58,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Image.network(
+                          media[index],
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            color: Colors.grey.shade200,
+                            child: const Center(
+                              child: Icon(Icons.broken_image,
+                                  size: 48, color: Colors.grey),
+                            ),
+                          ),
+                        ),
                 );
               },
             ),
@@ -459,7 +522,10 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               child: Container(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [Colors.black.withValues(alpha: 0.7), Colors.transparent],
+                    colors: [
+                      Colors.black.withValues(alpha: 0.7),
+                      Colors.transparent
+                    ],
                     begin: Alignment.bottomCenter,
                     end: Alignment.topCenter,
                   ),
@@ -467,18 +533,19 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               ),
             ),
             // Image count pill
-            if (images.length > 1)
+            if (media.length > 1)
               Positioned(
                 bottom: 12,
                 right: 12,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.65),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Text(
-                    '${_currentImageIndex + 1} / ${images.length}',
+                    '${_currentImageIndex + 1}/${media.length}',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 12,
@@ -495,9 +562,10 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                 radius: 18,
                 backgroundColor: Colors.black.withValues(alpha: 0.5),
                 child: IconButton(
-                  icon: const Icon(Icons.fullscreen_rounded, color: Colors.white, size: 20),
+                  icon: const Icon(Icons.fullscreen_rounded,
+                      color: Colors.white, size: 20),
                   onPressed: () => _openFullScreenGallery(
-                      images, _currentImageIndex, property.name),
+                      media, _currentImageIndex, property.name),
                   padding: EdgeInsets.zero,
                 ),
               ),
@@ -535,7 +603,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: (isActive ? Colors.green : Colors.orange)
                       .withValues(alpha: 0.12),
@@ -560,7 +629,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                     Text(
                       property.status,
                       style: TextStyle(
-                        color: isActive ? Colors.green.shade800 : Colors.orange.shade800,
+                        color: isActive
+                            ? Colors.green.shade800
+                            : Colors.orange.shade800,
                         fontWeight: FontWeight.bold,
                         fontSize: 11,
                       ),
@@ -570,7 +641,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF1F5F9),
                   borderRadius: BorderRadius.circular(16),
@@ -586,7 +658,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               ),
             ],
           ),
-          if (property.description != null && property.description!.isNotEmpty) ...[
+          if (property.description != null &&
+              property.description!.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
               property.description!,
@@ -597,7 +670,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
             const Divider(height: 24),
             Row(
               children: [
-                const Icon(Icons.location_on_rounded, color: Color(0xFF717171), size: 20),
+                const Icon(Icons.location_on_rounded,
+                    color: Color(0xFF717171), size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -617,7 +691,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
                     foregroundColor: Colors.blue[700],
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   ),
                 ),
               ],
@@ -705,7 +780,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
             child: LinearProgressIndicator(
               value: totalRooms > 0 ? (occupiedRooms / totalRooms) : 0,
               backgroundColor: const Color(0xFFE2E8F0),
-              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF2F92D0)),
+              valueColor:
+                  const AlwaysStoppedAnimation<Color>(Color(0xFF2F92D0)),
               minHeight: 8,
             ),
           ),
@@ -741,7 +817,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                   icon: Icons.account_balance_wallet_outlined,
                   color: const Color(0xFF2F92D0),
                   title: 'Est. Monthly Rent',
-                  value: '$currency ${potentialMonthlyRevenue.toStringAsFixed(0)}',
+                  value:
+                      '$currency ${potentialMonthlyRevenue.toStringAsFixed(0)}',
                   subtitle: 'Potential gross',
                 ),
               ),
@@ -829,7 +906,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.spa_outlined, color: Color(0xFF2F92D0), size: 20),
+                  const Icon(Icons.spa_outlined,
+                      color: Color(0xFF2F92D0), size: 20),
                   const SizedBox(width: 8),
                   Text(
                     'Property Amenities',
@@ -841,7 +919,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
                       color: const Color(0xFFF1F5F9),
                       borderRadius: BorderRadius.circular(10),
@@ -858,7 +937,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                 ],
               ),
               TextButton.icon(
-                onPressed: () => _showPropertyAmenitiesDialog(context, property),
+                onPressed: () =>
+                    _showPropertyAmenitiesDialog(context, property),
                 icon: const Icon(Icons.edit_outlined, size: 14),
                 label: const Text('Manage', style: TextStyle(fontSize: 12)),
                 style: TextButton.styleFrom(
@@ -888,7 +968,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                     Expanded(
                       child: Text(
                         'No amenities added yet. Tap to add amenities like Gym, Swimming Pool, Wi-Fi, etc.',
-                        style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                        style:
+                            TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
                       ),
                     ),
                   ],
@@ -900,9 +981,13 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               spacing: 8,
               runSpacing: 8,
               children: amenities.map((amenity) {
-                final icon = _getAmenityIcon(amenity);
+                final icon = AmenityIconPicker.options
+                        .containsKey(property.amenityIcons[amenity])
+                    ? AmenityIconPicker.iconFor(property.amenityIcons[amenity])
+                    : _getAmenityIcon(amenity);
                 return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                   decoration: BoxDecoration(
                     color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(20),
@@ -931,7 +1016,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     );
   }
 
-  void _showPropertyAmenitiesDialog(BuildContext context, PropertyModel property) {
+  void _showPropertyAmenitiesDialog(
+      BuildContext context, PropertyModel property) {
     final standardAmenities = [
       'High-Speed Wi-Fi',
       'Swimming Pool',
@@ -948,7 +1034,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     ];
 
     final Set<String> selected = Set.from(property.amenities);
-    final customController = TextEditingController();
+    final amenityIcons = Map<String, String>.from(property.amenityIcons);
+    final customController = _propertyAmenityController..clear();
+    String? selectedCustomIcon;
 
     showDialog(
       context: context,
@@ -956,13 +1044,15 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20)),
               title: const Row(
                 children: [
                   Icon(Icons.spa_outlined, color: Color(0xFF2F92D0), size: 24),
                   SizedBox(width: 10),
                   Text('Manage Amenities',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                      style:
+                          TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
                 ],
               ),
               content: SizedBox(
@@ -988,14 +1078,21 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                             selectedColor: const Color(0xFFE0F2FE),
                             checkmarkColor: const Color(0xFF0284C7),
                             avatar: Icon(
-                              _getAmenityIcon(item),
-                              size: 16,
-                              color: isSel ? const Color(0xFF0284C7) : Colors.grey,
+                              property.amenityIcons.containsKey(item)
+                                  ? AmenityIconPicker.iconFor(
+                                      property.amenityIcons[item])
+                                  : _getAmenityIcon(item),
+                              size: 18,
+                              color:
+                                  isSel ? const Color(0xFF0284C7) : Colors.grey,
                             ),
                             labelStyle: TextStyle(
                               fontSize: 12,
-                              color: isSel ? const Color(0xFF0369A1) : Colors.black87,
-                              fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
+                              color: isSel
+                                  ? const Color(0xFF0369A1)
+                                  : Colors.black87,
+                              fontWeight:
+                                  isSel ? FontWeight.bold : FontWeight.normal,
                             ),
                             onSelected: (val) {
                               setDialogState(() {
@@ -1009,10 +1106,75 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                           );
                         }).toList(),
                       ),
+                      if (selected.any(
+                        (item) => !standardAmenities.contains(item),
+                      )) ...[
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Custom amenities:',
+                          style: TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: selected
+                              .where(
+                                  (item) => !standardAmenities.contains(item))
+                              .map((item) => Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      InputChip(
+                                        avatar: Icon(
+                                          amenityIcons.containsKey(item)
+                                              ? AmenityIconPicker.iconFor(
+                                                  amenityIcons[item])
+                                              : Icons
+                                                  .check_circle_outline_rounded,
+                                          size: 18,
+                                        ),
+                                        label: Text(item),
+                                        onDeleted: () {
+                                          setDialogState(() {
+                                            selected.remove(item);
+                                            amenityIcons.remove(item);
+                                          });
+                                        },
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Choose icon',
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          size: 18,
+                                        ),
+                                        onPressed: () async {
+                                          final iconId =
+                                              await AmenityIconPicker.show(
+                                            ctx,
+                                            selectedIcon: amenityIcons[item],
+                                          );
+                                          if (iconId != null) {
+                                            setDialogState(() {
+                                              if (iconId.isEmpty) {
+                                                amenityIcons.remove(item);
+                                              } else {
+                                                amenityIcons[item] = iconId;
+                                              }
+                                            });
+                                          }
+                                        },
+                                      ),
+                                    ],
+                                  ))
+                              .toList(),
+                        ),
+                      ],
                       const Divider(height: 24),
                       const Text(
                         'Add Custom Amenity:',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 8),
                       Row(
@@ -1030,6 +1192,25 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                             ),
                           ),
                           const SizedBox(width: 8),
+                          OutlinedButton(
+                            onPressed: () async {
+                              final iconId = await AmenityIconPicker.show(
+                                ctx,
+                                selectedIcon: selectedCustomIcon,
+                              );
+                              if (iconId != null) {
+                                setDialogState(() {
+                                  selectedCustomIcon =
+                                      iconId.isEmpty ? null : iconId;
+                                });
+                              }
+                            },
+                            child: Icon(
+                              AmenityIconPicker.iconFor(selectedCustomIcon),
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           ElevatedButton(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xFF2F92D0),
@@ -1042,8 +1223,14 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                               if (text.isNotEmpty) {
                                 setDialogState(() {
                                   selected.add(text);
-                                  customController.clear();
+                                  if (selectedCustomIcon == null) {
+                                    amenityIcons.remove(text);
+                                  } else {
+                                    amenityIcons[text] = selectedCustomIcon!;
+                                  }
                                 });
+                                customController.clear();
+                                setDialogState(() => selectedCustomIcon = null);
                               }
                             },
                             child: const Text('Add'),
@@ -1056,7 +1243,10 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(dialogCtx),
+                  onPressed: () {
+                    FocusScope.of(dialogCtx).unfocus();
+                    Navigator.pop(dialogCtx);
+                  },
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
@@ -1065,9 +1255,15 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                     foregroundColor: Colors.white,
                   ),
                   onPressed: () {
+                    FocusScope.of(dialogCtx).unfocus();
                     Navigator.pop(dialogCtx);
                     final updatedData = property.toJson();
                     updatedData['amenities'] = selected.toList();
+                    updatedData['amenityIcons'] = Map.fromEntries(
+                      amenityIcons.entries.where(
+                        (entry) => selected.contains(entry.key),
+                      ),
+                    );
                     context.read<PropertyBloc>().add(
                           UpdateProperty(property.id, updatedData),
                         );
@@ -1122,7 +1318,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                 },
                 borderRadius: BorderRadius.circular(8),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -1214,7 +1411,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                       spacing: 8,
                       runSpacing: 8,
                       children: floor.rooms.map((room) {
-                        return _buildRoomBadge(context, property, room, floor.number);
+                        return _buildRoomBadge(
+                            context, property, room, floor.number);
                       }).toList(),
                     ),
                 ],
@@ -1242,9 +1440,10 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     );
   }
 
-  Widget _buildRoomBadge(
-      BuildContext context, PropertyModel property, RoomModel room, String floorName) {
-    final tenantCount = room.tenants.isNotEmpty ? room.tenants.length : room.activeTenantsCount;
+  Widget _buildRoomBadge(BuildContext context, PropertyModel property,
+      RoomModel room, String floorName) {
+    final tenantCount =
+        room.tenants.isNotEmpty ? room.tenants.length : room.activeTenantsCount;
     final isOccupied =
         tenantCount > 0 || room.status.toLowerCase() == 'occupied';
     final typeText = room.type.isNotEmpty ? ' (${room.type})' : '';
@@ -1270,7 +1469,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               height: 7,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: isOccupied ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
+                color: isOccupied
+                    ? const Color(0xFF10B981)
+                    : const Color(0xFF94A3B8),
               ),
             ),
             const SizedBox(width: 6),
@@ -1294,7 +1495,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.group_outlined, size: 10.5, color: Color(0xFF2563EB)),
+                    const Icon(Icons.group_outlined,
+                        size: 10.5, color: Color(0xFF2563EB)),
                     const SizedBox(width: 3),
                     Text(
                       '$tenantCount',
@@ -1332,13 +1534,16 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     );
   }
 
-  void _showRoomDetailsSheet(
-      BuildContext context, PropertyModel property, RoomModel room, String floorName) {
+  void _showRoomDetailsSheet(BuildContext context, PropertyModel property,
+      RoomModel room, String floorName) {
+    final visibleTenants = room.tenants.take(3).toList();
     final currency = property.currency ?? 'QR';
-    final tenantCount = room.tenants.isNotEmpty ? room.tenants.length : room.activeTenantsCount;
+    final tenantCount =
+        room.tenants.isNotEmpty ? room.tenants.length : room.activeTenantsCount;
     final isOccupied =
         tenantCount > 0 || room.status.toLowerCase() == 'occupied';
-    final totalTenantsRent = room.tenants.fold<double>(0.0, (sum, t) => sum + (t.rentAmount ?? 0.0));
+    final totalTenantsRent =
+        room.tenants.fold<double>(0.0, (sum, t) => sum + (t.rentAmount ?? 0.0));
 
     showModalBottomSheet(
       context: context,
@@ -1455,15 +1660,19 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      tenantCount > 1 ? 'Total Collected Rent' : 'Default Rent',
+                                      tenantCount > 1
+                                          ? 'Total Collected Rent'
+                                          : 'Default Rent',
                                       style: const TextStyle(
-                                          fontSize: 11, color: Color(0xFF64748B)),
+                                          fontSize: 11,
+                                          color: Color(0xFF64748B)),
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
                                       tenantCount > 1 && totalTenantsRent > 0
                                           ? '$currency ${totalTenantsRent.toStringAsFixed(0)}'
-                                          : (room.defaultRent != null && room.defaultRent! > 0
+                                          : (room.defaultRent != null &&
+                                                  room.defaultRent! > 0
                                               ? '$currency ${room.defaultRent!.toStringAsFixed(0)}'
                                               : 'Not configured'),
                                       style: GoogleFonts.montserrat(
@@ -1498,10 +1707,12 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                   children: [
                                     const Text('Default Deposit',
                                         style: TextStyle(
-                                            fontSize: 11, color: Color(0xFF64748B))),
+                                            fontSize: 11,
+                                            color: Color(0xFF64748B))),
                                     const SizedBox(height: 4),
                                     Text(
-                                      room.defaultDeposit != null && room.defaultDeposit! > 0
+                                      room.defaultDeposit != null &&
+                                              room.defaultDeposit! > 0
                                           ? '$currency ${room.defaultDeposit!.toStringAsFixed(0)}'
                                           : 'Not configured',
                                       style: GoogleFonts.montserrat(
@@ -1550,7 +1761,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 6, vertical: 2),
                                     decoration: BoxDecoration(
-                                      color: Colors.indigo.withValues(alpha: 0.1),
+                                      color:
+                                          Colors.indigo.withValues(alpha: 0.1),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
@@ -1567,7 +1779,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                             ),
                             TextButton.icon(
                               onPressed: () {
-                                _showRoomAmenitiesDialog(context, property, room);
+                                _showRoomAmenitiesDialog(
+                                    context, property, room);
                               },
                               icon: const Icon(Icons.edit_outlined, size: 14),
                               label: const Text('Manage',
@@ -1575,7 +1788,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                               style: TextButton.styleFrom(
                                 visualDensity: VisualDensity.compact,
                                 foregroundColor: Colors.indigo,
-                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 4),
                               ),
                             ),
                           ],
@@ -1583,8 +1797,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                         const SizedBox(height: 10),
                         if (room.amenities.isEmpty)
                           InkWell(
-                            onTap: () =>
-                                _showRoomAmenitiesDialog(context, property, room),
+                            onTap: () => _showRoomAmenitiesDialog(
+                                context, property, room),
                             borderRadius: BorderRadius.circular(12),
                             child: Container(
                               padding: const EdgeInsets.all(14),
@@ -1592,7 +1806,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                 color: Colors.indigo.withValues(alpha: 0.04),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
-                                    color: Colors.indigo.withValues(alpha: 0.15)),
+                                    color:
+                                        Colors.indigo.withValues(alpha: 0.15)),
                               ),
                               child: Row(
                                 children: [
@@ -1616,7 +1831,11 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                             spacing: 8,
                             runSpacing: 8,
                             children: room.amenities.map((item) {
-                              final icon = _getAmenityIcon(item);
+                              final icon = AmenityIconPicker.options
+                                      .containsKey(room.amenityIcons[item])
+                                  ? AmenityIconPicker.iconFor(
+                                      room.amenityIcons[item])
+                                  : _getAmenityIcon(item);
                               return Container(
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 10, vertical: 6),
@@ -1624,7 +1843,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                   color: Colors.indigo.withValues(alpha: 0.07),
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
-                                      color: Colors.indigo.withValues(alpha: 0.2)),
+                                      color:
+                                          Colors.indigo.withValues(alpha: 0.2)),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -1675,53 +1895,63 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                 ],
                               ),
                             ),
-                            ElevatedButton.icon(
-                              onPressed: () async {
-                                Navigator.pop(sheetCtx);
-                                final result = await Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => AddPersonPage(
-                                      initialRole: AppConstants.tenant,
-                                      initialPropertyId: property.id,
-                                      initialRoomId: room.id,
+                            if (PermissionHelper.hasPermission(
+                                context, 'add_tenants'))
+                              ElevatedButton.icon(
+                                onPressed: () async {
+                                  Navigator.pop(sheetCtx);
+                                  final result = await Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => AddPersonPage(
+                                        initialRole: AppConstants.tenant,
+                                        initialPropertyId: property.id,
+                                        initialRoomId: room.id,
+                                      ),
                                     ),
-                                  ),
-                                );
-                                if (result == true && context.mounted) {
-                                  context.read<PropertyBloc>().add(const LoadProperties(isRefresh: true));
-                                }
-                              },
-                              icon: Icon(
-                                room.tenants.isEmpty ? Icons.person_add_alt_1 : Icons.group_add_outlined,
-                                size: 14,
+                                  );
+                                  if (result == true && context.mounted) {
+                                    context.read<PropertyBloc>().add(
+                                        const LoadProperties(isRefresh: true));
+                                  }
+                                },
+                                icon: Icon(
+                                  room.tenants.isEmpty
+                                      ? Icons.person_add_alt_1
+                                      : Icons.group_add_outlined,
+                                  size: 14,
+                                ),
+                                label: Text(
+                                  room.tenants.isEmpty
+                                      ? 'Assign Tenant'
+                                      : 'Add Co-Tenant',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.blue,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 6),
+                                  visualDensity: VisualDensity.compact,
+                                ),
                               ),
-                              label: Text(
-                                room.tenants.isEmpty ? 'Assign Tenant' : 'Add Co-Tenant',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.blue,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 6),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                            ),
                           ],
                         ),
                         const SizedBox(height: 12),
                         if (room.tenants.length > 1) ...[
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
                             decoration: BoxDecoration(
                               color: const Color(0xFFEFF6FF),
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: const Color(0xFFBFDBFE)),
+                              border:
+                                  Border.all(color: const Color(0xFFBFDBFE)),
                             ),
                             child: Row(
                               children: [
-                                const Icon(Icons.groups_rounded, size: 20, color: Color(0xFF2563EB)),
+                                const Icon(Icons.groups_rounded,
+                                    size: 20, color: Color(0xFF2563EB)),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
@@ -1766,7 +1996,88 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                       color: Colors.grey.shade500),
                                 ),
                                 const SizedBox(height: 14),
-                                ElevatedButton.icon(
+                                if (PermissionHelper.hasPermission(
+                                    context, 'add_tenants'))
+                                  ElevatedButton.icon(
+                                    onPressed: () async {
+                                      Navigator.pop(sheetCtx);
+                                      final result = await Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) => AddPersonPage(
+                                            initialRole: AppConstants.tenant,
+                                            initialPropertyId: property.id,
+                                            initialRoomId: room.id,
+                                          ),
+                                        ),
+                                      );
+                                      if (result == true && context.mounted) {
+                                        context.read<PropertyBloc>().add(
+                                            const LoadProperties(
+                                                isRefresh: true));
+                                      }
+                                    },
+                                    icon: const Icon(Icons.person_add_outlined,
+                                        size: 16),
+                                    label:
+                                        const Text('Add Tenant to This Room'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.blue,
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          )
+                        else ...[
+                          ...visibleTenants.asMap().entries.map((entry) {
+                            final idx = entry.key;
+                            final tenant = entry.value;
+                            return _buildTenantCard(
+                              context,
+                              property,
+                              room,
+                              tenant,
+                              tenantIndex:
+                                  room.tenants.length > 1 ? idx + 1 : null,
+                              totalTenants: room.tenants.length,
+                            );
+                          }),
+                          if (room.tenants.length > 3)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2, bottom: 8),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: () {
+                                    Navigator.pop(sheetCtx);
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => RoomTenantsPage(
+                                          property: property,
+                                          room: room,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  icon: const Icon(Icons.groups_outlined),
+                                  label: Text(
+                                    'View All ${room.tenants.length} Tenants',
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (PermissionHelper.hasPermission(
+                              context, 'add_tenants'))
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4, bottom: 8),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
                                   onPressed: () async {
                                     Navigator.pop(sheetCtx);
                                     final result = await Navigator.push(
@@ -1780,70 +2091,29 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                                       ),
                                     );
                                     if (result == true && context.mounted) {
-                                      context.read<PropertyBloc>().add(const LoadProperties(isRefresh: true));
+                                      context.read<PropertyBloc>().add(
+                                          const LoadProperties(
+                                              isRefresh: true));
                                     }
                                   },
-                                  icon: const Icon(Icons.person_add_outlined,
+                                  icon: const Icon(
+                                      Icons.person_add_alt_1_outlined,
                                       size: 16),
-                                  label: const Text('Add Tenant to This Room'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.blue,
-                                    foregroundColor: Colors.white,
+                                  label: Text(
+                                      'Add Another Co-Tenant to Room ${room.number}'),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: Colors.blue.shade700,
+                                    side:
+                                        BorderSide(color: Colors.blue.shade300),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(10),
                                     ),
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 11),
                                   ),
-                                ),
-                              ],
-                            ),
-                          )
-                        else ...[
-                          ...room.tenants.asMap().entries.map((entry) {
-                            final idx = entry.key;
-                            final tenant = entry.value;
-                            return _buildTenantCard(
-                              context,
-                              property,
-                              room,
-                              tenant,
-                              tenantIndex: room.tenants.length > 1 ? idx + 1 : null,
-                              totalTenants: room.tenants.length,
-                            );
-                          }),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4, bottom: 8),
-                            child: SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: () async {
-                                  Navigator.pop(sheetCtx);
-                                  final result = await Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) => AddPersonPage(
-                                        initialRole: AppConstants.tenant,
-                                        initialPropertyId: property.id,
-                                        initialRoomId: room.id,
-                                      ),
-                                    ),
-                                  );
-                                  if (result == true && context.mounted) {
-                                    context.read<PropertyBloc>().add(const LoadProperties(isRefresh: true));
-                                  }
-                                },
-                                icon: const Icon(Icons.person_add_alt_1_outlined, size: 16),
-                                label: Text('Add Another Co-Tenant to Room ${room.number}'),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: Colors.blue.shade700,
-                                  side: BorderSide(color: Colors.blue.shade300),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  padding: const EdgeInsets.symmetric(vertical: 11),
                                 ),
                               ),
                             ),
-                          ),
                         ],
                       ],
                     ),
@@ -1858,12 +2128,12 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
   }
 
   Widget _buildTenantCard(
-      BuildContext context,
-      PropertyModel property,
-      RoomModel room,
-      RoomTenantModel tenant, {
-      int? tenantIndex,
-      int? totalTenants,
+    BuildContext context,
+    PropertyModel property,
+    RoomModel room,
+    RoomTenantModel tenant, {
+    int? tenantIndex,
+    int? totalTenants,
   }) {
     final currency = property.currency ?? 'QR';
 
@@ -1890,7 +2160,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: const Color(0xFFEFF6FF),
                     borderRadius: BorderRadius.circular(6),
@@ -1899,7 +2170,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.person_pin_outlined, size: 13, color: Color(0xFF2563EB)),
+                      const Icon(Icons.person_pin_outlined,
+                          size: 13, color: Color(0xFF2563EB)),
                       const SizedBox(width: 4),
                       Text(
                         'Co-Tenant $tenantIndex of $totalTenants',
@@ -1913,7 +2185,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                   decoration: BoxDecoration(
                     color: (tenant.status.toLowerCase() == 'active'
                             ? Colors.green
@@ -1944,7 +2217,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                 child: Text(
                   tenant.name.isNotEmpty ? tenant.name[0].toUpperCase() : 'T',
                   style: const TextStyle(
-                      fontWeight: FontWeight.bold, color: Colors.blue, fontSize: 16),
+                      fontWeight: FontWeight.bold,
+                      color: Colors.blue,
+                      fontSize: 16),
                 ),
               ),
               const SizedBox(width: 12),
@@ -1963,7 +2238,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                     if (tenant.email != null && tenant.email!.isNotEmpty)
                       Text(
                         tenant.email!,
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                        style: TextStyle(
+                            fontSize: 12, color: Colors.grey.shade600),
                       ),
                   ],
                 ),
@@ -1976,7 +2252,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               IconButton(
                 icon: const Icon(Icons.chat_bubble_rounded,
                     color: Color(0xFF25D366), size: 19),
-                onPressed: () => _openWhatsApp(tenant.phone, 'Room ${room.number}'),
+                onPressed: () =>
+                    _openWhatsApp(tenant.phone, 'Room ${room.number}'),
                 tooltip: 'WhatsApp Tenant',
               ),
             ],
@@ -1992,7 +2269,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.badge_outlined, size: 16, color: Colors.indigo),
+                  const Icon(Icons.badge_outlined,
+                      size: 16, color: Colors.indigo),
                   const SizedBox(width: 6),
                   const Text(
                     'Qatar ID: ',
@@ -2012,8 +2290,7 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                     ),
                   ),
                   InkWell(
-                    onTap: () =>
-                        _copyToClipboard(tenant.qatarId!, 'Qatar ID'),
+                    onTap: () => _copyToClipboard(tenant.qatarId!, 'Qatar ID'),
                     child: const Icon(Icons.copy_rounded,
                         size: 15, color: Colors.indigo),
                   ),
@@ -2030,17 +2307,22 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                 Text(
                   'Rent: $currency ${tenant.rentAmount!.toStringAsFixed(0)} / mo',
                   style: const TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.bold, color: Colors.green),
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.green),
                 ),
               if (tenant.securityDeposit != null && tenant.securityDeposit! > 0)
                 Text(
                   'Deposit: $currency ${tenant.securityDeposit!.toStringAsFixed(0)}',
                   style: TextStyle(
-                      fontSize: 11.5, fontWeight: FontWeight.w600, color: Colors.grey.shade700),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.grey.shade700),
                 ),
             ],
           ),
-          if (tenant.contractStartDate != null || tenant.contractEndDate != null) ...[
+          if (tenant.contractStartDate != null ||
+              tenant.contractEndDate != null) ...[
             const SizedBox(height: 4),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -2124,7 +2406,9 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
     ];
 
     final Set<String> selected = Set.from(room.amenities);
-    final customController = TextEditingController();
+    final amenityIcons = Map<String, String>.from(room.amenityIcons);
+    final customController = _roomAmenityController..clear();
+    String? selectedCustomIcon;
 
     showDialog(
       context: context,
@@ -2132,7 +2416,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20)),
               title: Row(
                 children: [
                   const Icon(Icons.room_service_outlined,
@@ -2168,14 +2453,21 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                             selectedColor: Colors.indigo.shade100,
                             checkmarkColor: Colors.indigo.shade800,
                             avatar: Icon(
-                              _getAmenityIcon(item),
-                              size: 15,
-                              color: isSel ? Colors.indigo.shade800 : Colors.grey,
+                              room.amenityIcons.containsKey(item)
+                                  ? AmenityIconPicker.iconFor(
+                                      room.amenityIcons[item])
+                                  : _getAmenityIcon(item),
+                              size: 18,
+                              color:
+                                  isSel ? Colors.indigo.shade800 : Colors.grey,
                             ),
                             labelStyle: TextStyle(
                               fontSize: 12,
-                              color: isSel ? Colors.indigo.shade900 : Colors.black87,
-                              fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
+                              color: isSel
+                                  ? Colors.indigo.shade900
+                                  : Colors.black87,
+                              fontWeight:
+                                  isSel ? FontWeight.bold : FontWeight.normal,
                             ),
                             onSelected: (val) {
                               setDialogState(() {
@@ -2189,10 +2481,75 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                           );
                         }).toList(),
                       ),
+                      if (selected.any(
+                        (item) => !standardRoomAmenities.contains(item),
+                      )) ...[
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Custom room amenities:',
+                          style: TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: selected
+                              .where((item) =>
+                                  !standardRoomAmenities.contains(item))
+                              .map((item) => Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      InputChip(
+                                        avatar: Icon(
+                                          amenityIcons.containsKey(item)
+                                              ? AmenityIconPicker.iconFor(
+                                                  amenityIcons[item])
+                                              : Icons
+                                                  .check_circle_outline_rounded,
+                                          size: 18,
+                                        ),
+                                        label: Text(item),
+                                        onDeleted: () {
+                                          setDialogState(() {
+                                            selected.remove(item);
+                                            amenityIcons.remove(item);
+                                          });
+                                        },
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Choose icon',
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          size: 18,
+                                        ),
+                                        onPressed: () async {
+                                          final iconId =
+                                              await AmenityIconPicker.show(
+                                            ctx,
+                                            selectedIcon: amenityIcons[item],
+                                          );
+                                          if (iconId != null) {
+                                            setDialogState(() {
+                                              if (iconId.isEmpty) {
+                                                amenityIcons.remove(item);
+                                              } else {
+                                                amenityIcons[item] = iconId;
+                                              }
+                                            });
+                                          }
+                                        },
+                                      ),
+                                    ],
+                                  ))
+                              .toList(),
+                        ),
+                      ],
                       const Divider(height: 24),
                       const Text(
                         'Add Custom Room Service / Amenity:',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 8),
                       Row(
@@ -2210,6 +2567,25 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                             ),
                           ),
                           const SizedBox(width: 8),
+                          OutlinedButton(
+                            onPressed: () async {
+                              final iconId = await AmenityIconPicker.show(
+                                ctx,
+                                selectedIcon: selectedCustomIcon,
+                              );
+                              if (iconId != null) {
+                                setDialogState(() {
+                                  selectedCustomIcon =
+                                      iconId.isEmpty ? null : iconId;
+                                });
+                              }
+                            },
+                            child: Icon(
+                              AmenityIconPicker.iconFor(selectedCustomIcon),
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           ElevatedButton(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Colors.indigo,
@@ -2222,8 +2598,14 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                               if (text.isNotEmpty) {
                                 setDialogState(() {
                                   selected.add(text);
-                                  customController.clear();
+                                  if (selectedCustomIcon == null) {
+                                    amenityIcons.remove(text);
+                                  } else {
+                                    amenityIcons[text] = selectedCustomIcon!;
+                                  }
                                 });
+                                customController.clear();
+                                setDialogState(() => selectedCustomIcon = null);
                               }
                             },
                             child: const Text('Add'),
@@ -2236,7 +2618,10 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(dialogCtx),
+                  onPressed: () {
+                    FocusScope.of(dialogCtx).unfocus();
+                    Navigator.pop(dialogCtx);
+                  },
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
@@ -2245,12 +2630,20 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                     foregroundColor: Colors.white,
                   ),
                   onPressed: () {
+                    FocusScope.of(dialogCtx).unfocus();
                     Navigator.pop(dialogCtx);
                     context.read<PropertyBloc>().add(
                           UpdateRoom(
                             propertyId: property.id,
                             roomId: room.id,
-                            roomData: {'amenities': selected.toList()},
+                            roomData: {
+                              'amenities': selected.toList(),
+                              'amenityIcons': Map.fromEntries(
+                                amenityIcons.entries.where(
+                                  (entry) => selected.contains(entry.key),
+                                ),
+                              ),
+                            },
                           ),
                         );
                   },
@@ -2325,7 +2718,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
         children: [
           Row(
             children: [
-              const Icon(Icons.support_agent_rounded, color: Color(0xFF2F92D0), size: 20),
+              const Icon(Icons.support_agent_rounded,
+                  color: Color(0xFF2F92D0), size: 20),
               const SizedBox(width: 8),
               Text(
                 'Customer Enquiries (${property.enquiries.length})',
@@ -2363,7 +2757,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                         child: Text(
                           e.name.isNotEmpty ? e.name[0].toUpperCase() : 'E',
                           style: const TextStyle(
-                              fontWeight: FontWeight.bold, color: Color(0xFF2F92D0)),
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF2F92D0)),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -2387,7 +2782,8 @@ class _PropertyDetailsPageState extends State<PropertyDetailsPage> {
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.phone, color: Color(0xFF2F92D0), size: 18),
+                        icon: const Icon(Icons.phone,
+                            color: Color(0xFF2F92D0), size: 18),
                         onPressed: () => _makePhoneCall(e.phone),
                         tooltip: 'Call',
                       ),
@@ -2511,12 +2907,16 @@ class _FullScreenImageViewer extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: Colors.black,
         iconTheme: const IconThemeData(color: Colors.white),
-        title: Text(title, style: const TextStyle(color: Colors.white, fontSize: 16)),
+        title: Text(title,
+            style: const TextStyle(color: Colors.white, fontSize: 16)),
       ),
       body: PageView.builder(
         itemCount: images.length,
         controller: PageController(initialPage: initialIndex),
         itemBuilder: (context, index) {
+          if (isVideoMedia(images[index])) {
+            return PropertyVideoPlayer(source: images[index]);
+          }
           return InteractiveViewer(
             child: Center(
               child: Image.network(

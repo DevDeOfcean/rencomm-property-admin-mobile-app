@@ -2,10 +2,12 @@ import 'package:admin_mobile_app/l10n/app_localizations.dart';
 import 'package:admin_mobile_app/presentation/blocs/tenant/tenant_payment_bloc.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:admin_mobile_app/core/utils/permission_helper.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/di/injection_container.dart';
 import 'core/network/api_client.dart';
 import 'core/routes/app_routes_list.dart';
+import 'core/routes/app_route_observer.dart';
 import 'presentation/pages/splash/splash_page.dart';
 import 'core/theme/app_theme.dart';
 import 'core/utils/global_keys.dart';
@@ -143,8 +145,7 @@ class MyApp extends StatelessWidget {
             title: 'Rencomm Admin',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
-            darkTheme: AppTheme.darkTheme,
-            themeMode: state.themeMode,
+            themeMode: ThemeMode.light,
             locale: state.locale ?? const Locale('en'),
             localizationsDelegates: const [
               AppLocalizations.delegate,
@@ -158,6 +159,7 @@ class MyApp extends StatelessWidget {
             ],
             initialRoute: AppRoutesList.initialRoute,
             routes: AppRoutesList.routes,
+            navigatorObservers: [appRouteObserver],
             onUnknownRoute: (_) =>
                 MaterialPageRoute(builder: (_) => const SplashPage()),
             builder: (context, child) {
@@ -183,7 +185,9 @@ class MyApp extends StatelessWidget {
                         BlocProvider(
                           create: (context) {
                             final bloc = PropertyBloc(propertyRepository);
-                            if (isAuthenticated) {
+                            if (isAuthenticated &&
+                                PermissionHelper.hasPermission(
+                                    context, 'view_properties')) {
                               bloc.add(const LoadProperties());
                             }
                             return bloc;
@@ -192,7 +196,11 @@ class MyApp extends StatelessWidget {
                         BlocProvider(
                           create: (context) {
                             final bloc = TenantBloc(tenantRepository);
-                            if (isAuthenticated) bloc.add(const LoadTenants());
+                            if (isAuthenticated &&
+                                PermissionHelper.hasPermission(
+                                    context, 'view_tenants')) {
+                              bloc.add(const LoadTenants());
+                            }
                             return bloc;
                           },
                         ),
@@ -203,28 +211,44 @@ class MyApp extends StatelessWidget {
                         BlocProvider(
                           create: (context) {
                             final bloc = StaffBloc(staffRepository);
-                            if (isAuthenticated) bloc.add(const LoadStaff());
+                            if (isAuthenticated &&
+                                (PermissionHelper.hasPermission(
+                                        context, 'view_staffs') ||
+                                    PermissionHelper.hasPermission(
+                                        context, 'assign_repairs'))) {
+                              bloc.add(const LoadStaff());
+                            }
                             return bloc;
                           },
                         ),
                         BlocProvider(
                           create: (context) {
                             final bloc = RoleBloc(roleRepository);
-                            if (isAuthenticated) bloc.add(const LoadRoles());
+                            if (isAuthenticated &&
+                                PermissionHelper.hasPermission(
+                                    context, 'view_roles')) {
+                              bloc.add(const LoadRoles());
+                            }
                             return bloc;
                           },
                         ),
                         BlocProvider(
                           create: (context) {
                             final bloc = PaymentBloc(paymentRepository);
-                            if (isAuthenticated) bloc.add(const LoadPayments());
+                            if (isAuthenticated &&
+                                PermissionHelper.hasPermission(
+                                    context, 'view_payments')) {
+                              bloc.add(const LoadPayments());
+                            }
                             return bloc;
                           },
                         ),
                         BlocProvider(
                           create: (context) {
                             final bloc = AnalyticsBloc(analyticsRepository);
-                            if (isAuthenticated) {
+                            if (isAuthenticated &&
+                                PermissionHelper.hasPermission(
+                                    context, 'view_analytics')) {
                               bloc.add(const LoadAnalyticsOverview());
                             }
                             return bloc;
@@ -241,7 +265,11 @@ class MyApp extends StatelessWidget {
                         BlocProvider(
                           create: (context) {
                             final bloc = ExpenseBloc(repository: expenseRepository);
-                            if (isAuthenticated) bloc.add(const LoadExpenses());
+                            if (isAuthenticated &&
+                                PermissionHelper.hasPermission(
+                                    context, 'view_expenses')) {
+                              bloc.add(const LoadExpenses());
+                            }
                             return bloc;
                           },
                         ),

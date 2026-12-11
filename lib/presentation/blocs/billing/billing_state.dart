@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import '../../../core/models/app_subscription_model.dart';
+import '../../../core/models/subscription_plan_model.dart';
 
 abstract class BillingState extends Equatable {
   const BillingState();
@@ -29,6 +30,24 @@ class BillingError extends BillingState {
   final String message;
 
   const BillingError(this.message);
+
+  @override
+  List<Object?> get props => [message];
+}
+
+class BillingPlansLoaded extends BillingState {
+  final List<SubscriptionPlanModel> plans;
+
+  const BillingPlansLoaded(this.plans);
+
+  @override
+  List<Object?> get props => [plans];
+}
+
+class BillingActionSuccess extends BillingState {
+  final String message;
+
+  const BillingActionSuccess(this.message);
 
   @override
   List<Object?> get props => [message];

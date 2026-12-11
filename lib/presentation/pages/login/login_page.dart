@@ -11,6 +11,7 @@ import '../../widgets/gradient_button.dart';
 import '../../widgets/grid_pattern.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/routes/app_routes.dart';
 import '../../blocs/navigation/navigation_cubit.dart';
 
 class LoginPage extends StatefulWidget {
@@ -226,10 +227,47 @@ class _LoginPageState extends State<LoginPage> {
                                               isLoading ? null : _handleLogin,
                                           isLoading: isLoading,
                                         ),
+                                        if (state is AuthSubscriptionRequired) ...[
+                                          const SizedBox(height: 12),
+                                          Container(
+                                            padding: const EdgeInsets.all(12),
+                                            decoration: BoxDecoration(
+                                              color: Colors.orange.shade50,
+                                              borderRadius: BorderRadius.circular(8),
+                                              border: Border.all(
+                                                color: Colors.orange.shade200,
+                                              ),
+                                            ),
+                                            child: Column(
+                                              children: [
+                                                Text(
+                                                  state.message,
+                                                  textAlign: TextAlign.center,
+                                                  style: GoogleFonts.montserrat(
+                                                    color: Colors.orange.shade900,
+                                                    fontSize: 13,
+                                                  ),
+                                                ),
+                                                TextButton(
+                                                  onPressed: () => Navigator.pushNamed(
+                                                    context,
+                                                    AppRoutes.subscriptionPlan,
+                                                  ),
+                                                  child: const Text('Continue to subscription'),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
                                         const SizedBox(height: 16),
                                         TextButton(
                                           onPressed: () {
-                                            Navigator.pushNamed(context, '/registration');
+                                            Navigator.pushNamed(
+                                              context,
+                                              state is AuthSubscriptionRequired
+                                                  ? AppRoutes.subscriptionPlan
+                                                  : AppRoutes.registration,
+                                            );
                                           },
                                           child: Text(
                                             'Don\'t have an account? Sign up here',

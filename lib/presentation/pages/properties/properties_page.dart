@@ -12,6 +12,7 @@ import 'edit_property_page.dart';
 import 'manage_floors_rooms_page.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/app_entity_action_menu.dart';
+import '../../widgets/property_media_widgets.dart';
 
 class PropertiesPage extends StatefulWidget {
   const PropertiesPage({super.key});
@@ -98,7 +99,7 @@ class _PropertiesPageState extends State<PropertiesPage> {
       _selectedCity = city;
       _selectedStatus = status;
     });
-    
+
     // In a real app, you would pass city and status to LoadProperties event
     context.read<PropertyBloc>().add(
           LoadProperties(
@@ -110,7 +111,7 @@ class _PropertiesPageState extends State<PropertiesPage> {
   }
 
   void _showFilterSheet(BuildContext context, List<PropertyModel> properties) {
-    final Map<String, String> creators = {}; 
+    final Map<String, String> creators = {};
     for (final p in properties) {
       if (p.createdById != null && p.createdByName != null) {
         creators[p.createdById!] = p.createdByName!;
@@ -261,7 +262,8 @@ class _PropertiesPageState extends State<PropertiesPage> {
                   items: const [
                     DropdownMenuItem(value: null, child: Text('All Statuses')),
                     DropdownMenuItem(value: 'Active', child: Text('Active')),
-                    DropdownMenuItem(value: 'Inactive', child: Text('Inactive')),
+                    DropdownMenuItem(
+                        value: 'Inactive', child: Text('Inactive')),
                   ],
                   onChanged: (val) => setModalState(() => tempStatus = val),
                 ),
@@ -342,7 +344,6 @@ class _PropertiesPageState extends State<PropertiesPage> {
             if (state is PropertyLoading) {
               return const Center(child: CircularProgressIndicator());
             } else if (state is PropertyLoaded) {
-              
               // Apply filters
               var displayProperties = state.properties;
               if (_selectedCreatorId != null) {
@@ -353,8 +354,8 @@ class _PropertiesPageState extends State<PropertiesPage> {
               if (_selectedCity != null) {
                 final cityLower = _selectedCity!.toLowerCase();
                 displayProperties = displayProperties.where((p) {
-                  final inCity =
-                      p.city != null && p.city!.toLowerCase().contains(cityLower);
+                  final inCity = p.city != null &&
+                      p.city!.toLowerCase().contains(cityLower);
                   final inAddress = p.address != null &&
                       p.address!.toLowerCase().contains(cityLower);
                   return inCity || inAddress;
@@ -388,8 +389,8 @@ class _PropertiesPageState extends State<PropertiesPage> {
                               hintText: 'Search by name or address…',
                               hintStyle: GoogleFonts.montserrat(
                                   fontSize: 13, color: Colors.grey[400]),
-                              prefixIcon:
-                                  const Icon(Icons.search, color: Color(0xFF2F92D0), size: 21),
+                              prefixIcon: const Icon(Icons.search,
+                                  color: Color(0xFF2F92D0), size: 21),
                               suffixIcon: _searchQuery.isNotEmpty
                                   ? IconButton(
                                       icon: const Icon(Icons.clear,
@@ -403,11 +404,13 @@ class _PropertiesPageState extends State<PropertiesPage> {
                                   vertical: 10, horizontal: 16),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: Color(0xFFEBEBEB)),
+                                borderSide:
+                                    const BorderSide(color: Color(0xFFEBEBEB)),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: Color(0xFFEBEBEB)),
+                                borderSide:
+                                    const BorderSide(color: Color(0xFFEBEBEB)),
                               ),
                             ),
                           ),
@@ -424,7 +427,8 @@ class _PropertiesPageState extends State<PropertiesPage> {
                                 decoration: BoxDecoration(
                                   color: Colors.white,
                                   borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: const Color(0xFFEBEBEB)),
+                                  border: Border.all(
+                                      color: const Color(0xFFEBEBEB)),
                                 ),
                                 child: const Icon(Icons.tune,
                                     color: Color(0xFF222222), size: 20),
@@ -679,9 +683,15 @@ class _PropertiesPageState extends State<PropertiesPage> {
               createdById: _selectedCreatorId,
             ));
       },
-      child: ListView.builder(
+      child: GridView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 80),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          mainAxisExtent: 220,
+        ),
         itemCount: properties.length,
         itemBuilder: (context, index) {
           final property = properties[index];
@@ -692,30 +702,27 @@ class _PropertiesPageState extends State<PropertiesPage> {
   }
 
   Widget _buildPropertyCard(BuildContext context, PropertyModel property) {
-    int totalRooms = property.rooms.length;
-    for (var f in property.floors) {
-      totalRooms += f.rooms.length;
-    }
-
-    int totalOccupied = 0;
-    for (var r in property.rooms) {
-      if (r.activeTenantsCount > 0 ||
-          r.status.toLowerCase() == 'occupied') {
-        totalOccupied++;
-      }
-    }
-    for (var f in property.floors) {
-      for (var r in f.rooms) {
-        if (r.activeTenantsCount > 0 ||
-            r.status.toLowerCase() == 'occupied') {
-          totalOccupied++;
-        }
-      }
-    }
-
-    int totalAvailable = (totalRooms - totalOccupied).clamp(0, totalRooms);
-    double occupancyRate =
-        totalRooms > 0 ? (totalOccupied / totalRooms) : 0.0;
+    final rooms = [
+      ...property.rooms,
+      for (final floor in property.floors) ...floor.rooms,
+    ];
+    final totalRooms = rooms.length;
+    final occupiedRooms = rooms
+        .where((room) =>
+            room.activeTenantsCount > 0 ||
+            room.status.toLowerCase() == 'occupied')
+        .length;
+    final totalTenants = rooms.fold<int>(
+      0,
+      (count, room) =>
+          count +
+          (room.activeTenantsCount > 0
+              ? room.activeTenantsCount
+              : room.status.toLowerCase() == 'occupied'
+                  ? 1
+                  : 0),
+    );
+    final totalVacantRooms = (totalRooms - occupiedRooms).clamp(0, totalRooms);
     final bool isActive = property.status.toLowerCase() == 'active';
 
     final String locationText = [
@@ -726,24 +733,23 @@ class _PropertiesPageState extends State<PropertiesPage> {
     ].join(', ');
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 20),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFFEBEBEB), width: 1),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 3),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
         ],
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
           onTap: () {
             Navigator.pushNamed(context, AppRoutes.propertyDetails,
                 arguments: property);
@@ -751,128 +757,37 @@ class _PropertiesPageState extends State<PropertiesPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Clean Photo Header with Minimalist Overlays (No dark gradient overlay)
               Stack(
                 children: [
                   ClipRRect(
                     borderRadius:
-                        const BorderRadius.vertical(top: Radius.circular(16)),
+                        const BorderRadius.vertical(top: Radius.circular(14)),
                     child: property.images.isNotEmpty
-                        ? Image.network(
-                            property.images.first,
-                            height: 180,
+                        ? SizedBox(
+                            height: 72,
                             width: double.infinity,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) =>
-                                _buildImageFallback(property),
+                            child: PropertyMediaThumbnail(
+                              source: property.images.first,
+                            ),
                           )
                         : _buildImageFallback(property),
                   ),
-
-                  // Top-Left: Minimalist Frosted Property Type Pill
                   Positioned(
-                    top: 12,
-                    left: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.92),
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.08),
-                            blurRadius: 4,
-                            offset: const Offset(0, 1),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            property.type.toLowerCase() == 'villa'
-                                ? Icons.holiday_village_outlined
-                                : Icons.apartment_rounded,
-                            size: 13,
-                            color: const Color(0xFF222222),
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            property.type.toUpperCase(),
-                            style: GoogleFonts.montserrat(
-                              color: const Color(0xFF222222),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    top: 7,
+                    left: 7,
+                    child: _buildCardBadge(property.type.toUpperCase()),
                   ),
-
-                  // Top-Right: Minimal Status Pill & 3-Dot Action Button
                   Positioned(
-                    top: 10,
-                    right: 12,
+                    top: 5,
+                    right: 6,
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 9, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.08),
-                                blurRadius: 4,
-                                offset: const Offset(0, 1),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  color: isActive
-                                      ? const Color(0xFF10B981)
-                                      : Colors.grey.shade500,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                isActive ? 'Active' : 'Inactive',
-                                style: GoogleFonts.montserrat(
-                                  color: const Color(0xFF222222),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.92),
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.08),
-                                blurRadius: 4,
-                                offset: const Offset(0, 1),
-                              ),
-                            ],
-                          ),
+                        _buildCardBadge(isActive ? 'Active' : 'Inactive'),
+                        const SizedBox(width: 4),
+                        SizedBox(
+                          width: 30,
+                          height: 30,
                           child: _buildActionsMenu(property),
                         ),
                       ],
@@ -880,225 +795,93 @@ class _PropertiesPageState extends State<PropertiesPage> {
                   ),
                 ],
               ),
-
-              // Card Body: Name & Address Prominently Highlighted (Airbnb Style)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // HIGHLIGHTED HERO: Property Name
-                    Text(
-                      property.name,
-                      style: GoogleFonts.montserrat(
-                        color: const Color(0xFF222222),
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        height: 1.25,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-
-                    // HIGHLIGHTED HERO: Address / Location
-                    if (locationText.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.location_on_outlined,
-                            size: 15,
-                            color: Color(0xFF717171),
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              locationText,
-                              style: GoogleFonts.montserrat(
-                                color: const Color(0xFF717171),
-                                fontSize: 13,
-                                fontWeight: FontWeight.w400,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-
-                    if (property.description != null &&
-                        property.description!.trim().isNotEmpty) ...[
-                      const SizedBox(height: 6),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                       Text(
-                        property.description!.trim(),
+                        property.name,
                         style: GoogleFonts.montserrat(
-                          fontSize: 12,
-                          color: const Color(0xFF888888),
-                          height: 1.3,
+                          color: const Color(0xFF222222),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                    ],
-
-                    // SECONDARY INFORMATION: Minimalist, clean neutral strip (No loud multi-colors)
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          vertical: 10, horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF7F7F7),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFEBEBEB)),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _buildMinimalStatItem(
-                              title: '${property.floors.length} Floors',
-                              subtitle: '$totalRooms Total Units',
-                              icon: Icons.layers_outlined,
-                            ),
-                          ),
-                          Container(
-                            width: 1,
-                            height: 26,
-                            color: const Color(0xFFE0E0E0),
-                          ),
-                          Expanded(
-                            child: _buildMinimalStatItem(
-                              title: '$totalOccupied Occupied',
-                              subtitle: totalRooms > 0
-                                  ? '${(occupancyRate * 100).toInt()}% full'
-                                  : '0%',
-                              icon: Icons.people_outline,
-                            ),
-                          ),
-                          Container(
-                            width: 1,
-                            height: 26,
-                            color: const Color(0xFFE0E0E0),
-                          ),
-                          Expanded(
-                            child: _buildMinimalStatItem(
-                              title: totalAvailable > 0
-                                  ? '$totalAvailable Vacant'
-                                  : 'Occupied',
-                              subtitle: totalAvailable > 0
-                                  ? 'Available'
-                                  : 'No Vacancy',
-                              icon: Icons.door_front_door_outlined,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Minimal Occupancy Status Indicator
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
+                      if (locationText.isNotEmpty) ...[
+                        const SizedBox(height: 2),
                         Text(
-                          'Occupancy Status',
+                          locationText,
                           style: GoogleFonts.montserrat(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
                             color: const Color(0xFF717171),
+                            fontSize: 10,
                           ),
-                        ),
-                        Text(
-                          '$totalOccupied of $totalRooms units (${(occupancyRate * 100).toInt()}%)',
-                          style: GoogleFonts.montserrat(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFF222222),
-                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: LinearProgressIndicator(
-                        value: totalRooms > 0 ? occupancyRate : 0.0,
-                        minHeight: 4,
-                        backgroundColor: const Color(0xFFEBEBEB),
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          Color(0xFF2F92D0),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 12),
-                    const Divider(height: 1, color: Color(0xFFEEEEEE)),
-                    const SizedBox(height: 10),
-
-                    // Minimal Footer Row
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        if (property.managerName != null &&
-                            property.managerName!.trim().isNotEmpty)
-                          Row(
-                            children: [
-                              const Icon(Icons.person_outline,
-                                  size: 13, color: Color(0xFF717171)),
-                              const SizedBox(width: 4),
-                              Text(
-                                'Manager: ${property.managerName}',
-                                style: GoogleFonts.montserrat(
-                                  fontSize: 11,
-                                  color: const Color(0xFF717171),
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          )
-                        else if (property.createdByName != null)
-                          Text(
-                            'By ${property.createdByName}',
-                            style: GoogleFonts.montserrat(
-                              fontSize: 11,
-                              color: const Color(0xFF717171),
-                            ),
-                          )
-                        else if (property.currency != null &&
-                            property.currency!.isNotEmpty)
-                          Text(
-                            'Currency: ${property.currency}',
-                            style: GoogleFonts.montserrat(
-                              fontSize: 11,
-                              color: const Color(0xFF717171),
-                            ),
-                          )
-                        else
-                          const SizedBox.shrink(),
-
-                        // Clean View Details Action
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
+                      const SizedBox(height: 4),
+                      Expanded(
+                        child: Column(
                           children: [
-                            Text(
-                              'View Details',
-                              style: GoogleFonts.montserrat(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFF2F92D0),
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: _buildCompactStatItem(
+                                      totalRooms,
+                                      'Rooms',
+                                    ),
+                                  ),
+                                  const VerticalDivider(
+                                    width: 1,
+                                    thickness: 1,
+                                    color: Color(0xFFEEEEEE),
+                                  ),
+                                  Expanded(
+                                    child: _buildCompactStatItem(
+                                      property.floors.length,
+                                      'Floors',
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            const Icon(
-                              Icons.arrow_forward_ios_rounded,
-                              size: 11,
-                              color: Color(0xFF2F92D0),
+                            const Divider(
+                              height: 1,
+                              color: Color(0xFFEEEEEE),
+                            ),
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: _buildCompactStatItem(
+                                      totalTenants,
+                                      'Tenants',
+                                    ),
+                                  ),
+                                  const VerticalDivider(
+                                    width: 1,
+                                    thickness: 1,
+                                    color: Color(0xFFEEEEEE),
+                                  ),
+                                  Expanded(
+                                    child: _buildCompactStatItem(
+                                      totalVacantRooms,
+                                      'Vacant',
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
-                      ],
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -1108,68 +891,66 @@ class _PropertiesPageState extends State<PropertiesPage> {
     );
   }
 
-  Widget _buildMinimalStatItem({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-  }) {
-    return Column(
-      children: [
-        Icon(icon, size: 16, color: const Color(0xFF717171)),
-        const SizedBox(height: 3),
-        Text(
-          title,
-          style: GoogleFonts.montserrat(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: const Color(0xFF222222),
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
+  Widget _buildCardBadge(String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        label,
+        style: GoogleFonts.montserrat(
+          color: const Color(0xFF222222),
+          fontSize: 9,
+          fontWeight: FontWeight.w600,
         ),
-        const SizedBox(height: 1),
-        Text(
-          subtitle,
-          style: GoogleFonts.montserrat(
-            fontSize: 10,
-            fontWeight: FontWeight.w500,
-            color: const Color(0xFF717171),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+
+  Widget _buildCompactStatItem(int count, String label) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$count',
+            style: GoogleFonts.montserrat(
+              color: const Color(0xFF222222),
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-        ),
-      ],
+          const SizedBox(height: 1),
+          Text(
+            label,
+            style: GoogleFonts.montserrat(
+              color: const Color(0xFF717171),
+              fontSize: 10,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildImageFallback(PropertyModel property) {
-    final isVilla = property.type.toLowerCase() == 'villa';
     return Container(
-      height: 180,
+      height: 72,
       width: double.infinity,
-      color: const Color(0xFFF7F7F7),
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              isVilla ? Icons.holiday_village_outlined : Icons.apartment_rounded,
-              size: 40,
-              color: const Color(0xFFBBBBBB),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              property.type.toUpperCase(),
-              style: GoogleFonts.montserrat(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: const Color(0xFF999999),
-                letterSpacing: 0.5,
-              ),
-            ),
-          ],
+      color: const Color(0xFFF0F4F8),
+      alignment: Alignment.center,
+      child: Text(
+        property.type.toUpperCase(),
+        style: GoogleFonts.montserrat(
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+          color: const Color(0xFF8A96A3),
+          letterSpacing: 0.5,
         ),
       ),
     );
@@ -1184,15 +965,20 @@ class _PropertiesPageState extends State<PropertiesPage> {
             arguments: property);
       },
       viewLabel: 'View Details',
-      onEdit: () {
-        Navigator.push(
-            context,
-            MaterialPageRoute(
-                builder: (context) => EditPropertyPage(property: property)));
-      },
+      onEdit: PermissionHelper.hasPermission(context, 'edit_properties')
+          ? () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => EditPropertyPage(property: property),
+                ),
+              );
+            }
+          : null,
       editLabel: 'Edit Property',
       isActive: isActive,
-      onToggleStatus: () {
+      onToggleStatus: PermissionHelper.hasPermission(context, 'edit_properties')
+          ? () {
         if (isActive) {
           if (property.hasActiveTenants) {
             _showCannotInactivateDialog(context);
@@ -1204,9 +990,11 @@ class _PropertiesPageState extends State<PropertiesPage> {
           _showActionDialog(property, 'Activate',
               'Are you sure you want to activate "${property.name}"?');
         }
-      },
+            }
+          : null,
       customActions: [
-        AppActionMenuItem(
+        if (PermissionHelper.hasPermission(context, 'edit_properties'))
+          AppActionMenuItem(
           label: 'Manage Floors & Units',
           icon: Icons.dashboard_customize_outlined,
           color: Colors.teal[700],
@@ -1214,13 +1002,13 @@ class _PropertiesPageState extends State<PropertiesPage> {
             Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) =>
-                    ManageFloorsRoomsPage(property: property),
+                builder: (context) => ManageFloorsRoomsPage(property: property),
               ),
             );
           },
         ),
-        AppActionMenuItem(
+        if (PermissionHelper.hasPermission(context, 'edit_properties'))
+          AppActionMenuItem(
           label: 'Add Floor',
           icon: Icons.layers_outlined,
           color: Colors.blueGrey[700],
@@ -1236,7 +1024,8 @@ class _PropertiesPageState extends State<PropertiesPage> {
             );
           },
         ),
-        AppActionMenuItem(
+        if (PermissionHelper.hasPermission(context, 'edit_properties'))
+          AppActionMenuItem(
           label: 'Add Room',
           icon: Icons.meeting_room_outlined,
           color: Colors.blueGrey[700],
@@ -1253,11 +1042,13 @@ class _PropertiesPageState extends State<PropertiesPage> {
           },
         ),
       ],
-      onDelete: () {
+      onDelete: PermissionHelper.hasPermission(context, 'delete_properties')
+          ? () {
         _showActionDialog(property, 'Delete',
             'Are you sure you want to permanently delete "${property.name}"? This action cannot be undone.',
             isDestructive: true);
-      },
+            }
+          : null,
       deleteLabel: 'Delete Property',
     );
   }
@@ -1306,7 +1097,9 @@ class _PropertiesPageState extends State<PropertiesPage> {
     );
   }
 
-  void _showActionDialog(PropertyModel property, String actionTitle, String content, {bool isDestructive = false}) {
+  void _showActionDialog(
+      PropertyModel property, String actionTitle, String content,
+      {bool isDestructive = false}) {
     ConfirmationDialog.show(
       context: context,
       title: actionTitle,
@@ -1325,9 +1118,12 @@ class _PropertiesPageState extends State<PropertiesPage> {
           final newStatus = actionTitle == 'Activate' ? 'Active' : 'Inactive';
           final updatedData = property.toJson();
           updatedData['status'] = newStatus;
-          context.read<PropertyBloc>().add(UpdateProperty(property.id, updatedData));
+          context
+              .read<PropertyBloc>()
+              .add(UpdateProperty(property.id, updatedData));
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$actionTitle action dispatched (Mocked)')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text('$actionTitle action dispatched (Mocked)')));
         }
       },
     );

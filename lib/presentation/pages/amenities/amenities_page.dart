@@ -5,6 +5,7 @@ import '../../blocs/amenity/amenity_bloc.dart';
 import '../../blocs/amenity/amenity_event.dart';
 import '../../blocs/amenity/amenity_state.dart';
 import '../../../core/models/amenity_model.dart';
+import '../../../core/utils/permission_helper.dart';
 
 class AmenitiesPage extends StatefulWidget {
   const AmenitiesPage({super.key});
@@ -97,7 +98,8 @@ class _AmenitiesPageState extends State<AmenitiesPage> {
                 Navigator.pop(context);
               },
               style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-              child: const Text('Delete', style: TextStyle(color: Colors.white)),
+              child:
+                  const Text('Delete', style: TextStyle(color: Colors.white)),
             )
           ],
         );
@@ -111,12 +113,10 @@ class _AmenitiesPageState extends State<AmenitiesPage> {
       listener: (context, state) {
         if (state is AmenitySuccess) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(state.message),
-              backgroundColor: Colors.green));
+              content: Text(state.message), backgroundColor: Colors.green));
         } else if (state is AmenityError) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(state.message),
-              backgroundColor: Colors.red));
+              content: Text(state.message), backgroundColor: Colors.red));
         }
       },
       child: Scaffold(
@@ -129,11 +129,14 @@ class _AmenitiesPageState extends State<AmenitiesPage> {
           elevation: 0,
           iconTheme: const IconThemeData(color: Colors.black87),
         ),
-        floatingActionButton: FloatingActionButton(
-          onPressed: () => _showCreateEditDialog(),
-          backgroundColor: Colors.blue,
-          child: const Icon(Icons.add),
-        ),
+        floatingActionButton:
+            PermissionHelper.hasPermission(context, 'add_amenities')
+                ? FloatingActionButton(
+                    onPressed: () => _showCreateEditDialog(),
+                    backgroundColor: Colors.blue,
+                    child: const Icon(Icons.add),
+                  )
+                : null,
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Card(
@@ -178,25 +181,32 @@ class _AmenitiesPageState extends State<AmenitiesPage> {
                                 cells: [
                                   DataCell(Text(amn.name)),
                                   DataCell(Text(amn.category)),
-                                  DataCell(Text(
-                                      amn.repairsRequested.toString())),
-                                  DataCell(Text(
-                                      amn.repairsCompleted.toString())),
+                                  DataCell(
+                                      Text(amn.repairsRequested.toString())),
+                                  DataCell(
+                                      Text(amn.repairsCompleted.toString())),
                                   DataCell(
                                     Row(
                                       children: [
                                         IconButton(
                                           icon: const Icon(Icons.edit,
                                               color: Colors.blue, size: 20),
-                                          onPressed: () =>
-                                              _showCreateEditDialog(
-                                                  amenity: amn),
+                                          onPressed:
+                                              PermissionHelper.hasPermission(
+                                                      context, 'edit_amenities')
+                                                  ? () => _showCreateEditDialog(
+                                                      amenity: amn)
+                                                  : null,
                                         ),
                                         IconButton(
                                           icon: const Icon(Icons.delete,
                                               color: Colors.red, size: 20),
-                                          onPressed: () =>
-                                              _showDeleteDialog(amn),
+                                          onPressed:
+                                              PermissionHelper.hasPermission(
+                                                      context,
+                                                      'delete_amenities')
+                                                  ? () => _showDeleteDialog(amn)
+                                                  : null,
                                         ),
                                       ],
                                     ),

@@ -97,6 +97,8 @@ class AnalyticsError extends AnalyticsState {
 // Bloc
 class AnalyticsBloc extends Bloc<AnalyticsEvent, AnalyticsState> {
   final AnalyticsRepository _repository;
+  DateTime? _selectedStartDate;
+  DateTime? _selectedEndDate;
 
   AnalyticsBloc(this._repository) : super(AnalyticsInitial()) {
     on<LoadAnalyticsOverview>(_onLoadAnalyticsOverview);
@@ -106,6 +108,11 @@ class AnalyticsBloc extends Bloc<AnalyticsEvent, AnalyticsState> {
     LoadAnalyticsOverview event,
     Emitter<AnalyticsState> emit,
   ) async {
+    if (event.startDate != null || event.endDate != null) {
+      _selectedStartDate = event.startDate;
+      _selectedEndDate = event.endDate;
+    }
+
     final currentState = state;
     if (currentState is AnalyticsLoaded) {
       emit(currentState.copyWith(isOperationLoading: true));
@@ -114,8 +121,8 @@ class AnalyticsBloc extends Bloc<AnalyticsEvent, AnalyticsState> {
     }
 
     try {
-      final startDateStr = event.startDate?.toIso8601String();
-      final endDateStr = event.endDate?.toIso8601String();
+      final startDateStr = _selectedStartDate?.toIso8601String();
+      final endDateStr = _selectedEndDate?.toIso8601String();
 
       final results = await Future.wait([
         _repository.getTenantSummary(

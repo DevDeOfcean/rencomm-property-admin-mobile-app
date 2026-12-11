@@ -34,9 +34,15 @@ class NotificationLoading extends NotificationState {}
 
 class NotificationLoaded extends NotificationState {
   final List<dynamic> notifications;
-  const NotificationLoaded(this.notifications);
+  final int unreadCount;
+
+  const NotificationLoaded({
+    required this.notifications,
+    required this.unreadCount,
+  });
+
   @override
-  List<Object> get props => [notifications];
+  List<Object> get props => [notifications, unreadCount];
 }
 
 class NotificationError extends NotificationState {
@@ -65,10 +71,15 @@ class NotificationBloc extends Bloc<NotificationEvent, NotificationState> {
 
   Future<void> _onLoadNotifications(
       LoadNotifications event, Emitter<NotificationState> emit) async {
-    emit(NotificationLoading());
+    if (state is! NotificationLoaded) {
+      emit(NotificationLoading());
+    }
     try {
-      final notifications = await _notificationRepository.getNotifications();
-      emit(NotificationLoaded(notifications));
+      final result = await _notificationRepository.getNotifications();
+      emit(NotificationLoaded(
+        notifications: result.notifications,
+        unreadCount: result.unreadCount,
+      ));
     } catch (e) {
       emit(NotificationError(_getErrorMessage(e)));
     }

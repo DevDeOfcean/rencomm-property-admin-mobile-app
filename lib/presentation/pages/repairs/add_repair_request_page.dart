@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../blocs/repair/repair_bloc.dart';
 import '../../blocs/repair/repair_event.dart';
 import '../../blocs/repair/repair_state.dart';
 import '../../blocs/property/property_bloc.dart';
 import '../../blocs/tenant/tenant_bloc.dart';
+import '../../../core/utils/media_upload_limits.dart';
 import '../../../../core/models/tenant_model.dart';
 import '../../../../core/models/property_model.dart';
+import '../../widgets/property_media_widgets.dart';
 
 class AddRepairRequestPage extends StatefulWidget {
   final String? initialServiceType;
@@ -29,6 +32,7 @@ class _AddRepairRequestPageState extends State<AddRepairRequestPage> {
   String _priority = 'Medium';
   final TextEditingController _categoryController = TextEditingController();
   final TextEditingController _descController = TextEditingController();
+  final List<XFile> _issueMedia = [];
 
   List<RoomModel> _availableRooms = [];
 
@@ -181,10 +185,123 @@ class _AddRepairRequestPageState extends State<AddRepairRequestPage> {
             : _category,
         'priority': _priority,
         'description': _descController.text.trim(),
+        if (_issueMedia.isNotEmpty) 'images': List<XFile>.from(_issueMedia),
       };
 
       context.read<RepairBloc>().add(CreateRepair(data));
     }
+  }
+
+  Future<void> _pickIssueMedia() async {
+    try {
+      final picked = await ImagePicker().pickMultipleMedia();
+      if (picked.isEmpty || !mounted) return;
+      final remaining = 5 - _issueMedia.length;
+      final validMedia = <XFile>[];
+      final oversizedMedia = <XFile>[];
+      for (final media in picked) {
+        if (await media.length() <=
+            MediaUploadLimits.maxBytesFor(media.name)) {
+          validMedia.add(media);
+        } else {
+          oversizedMedia.add(media);
+        }
+      }
+      if (!mounted) return;
+      setState(() => _issueMedia.addAll(validMedia.take(remaining)));
+      final messages = <String>[
+        if (oversizedMedia.isNotEmpty)
+          MediaUploadLimits.limitMessage(oversizedMedia.first.name),
+        if (validMedia.length > remaining)
+          'A maximum of 5 media files is allowed.',
+      ];
+      if (messages.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(messages.join(' '))),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to select media: $error')),
+        );
+      }
+    }
+  }
+
+  void _removeIssueMedia(int index) {
+    setState(() => _issueMedia.removeAt(index));
+  }
+
+  Widget _buildIssueMediaSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Issue Media (Optional)',
+          style: GoogleFonts.montserrat(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: const Color(0xFF334155),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Add up to 5 photos or videos so the assigned staff can assess the issue.',
+          style: GoogleFonts.montserrat(
+            fontSize: 12,
+            color: const Color(0xFF64748B),
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (_issueMedia.isNotEmpty) ...[
+          SizedBox(
+            height: 82,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _issueMedia.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final media = _issueMedia[index];
+                return Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: SizedBox(
+                        width: 82,
+                        height: 82,
+                        child: PropertyMediaThumbnail(
+                          source: media.path,
+                          isLocalFile: true,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 3,
+                      right: 3,
+                      child: InkWell(
+                        onTap: () => _removeIssueMedia(index),
+                        child: const CircleAvatar(
+                          radius: 11,
+                          backgroundColor: Colors.black54,
+                          child: Icon(Icons.close, size: 14, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        OutlinedButton.icon(
+          onPressed: _issueMedia.length >= 5 ? null : _pickIssueMedia,
+          icon: const Icon(Icons.perm_media_outlined),
+          label: Text(_issueMedia.isEmpty ? 'Select Photos or Videos' : 'Add More Media'),
+        ),
+      ],
+    );
   }
 
   Widget _buildServiceTypeSelector() {
@@ -425,6 +542,8 @@ class _AddRepairRequestPageState extends State<AddRepairRequestPage> {
                       ? 'Please describe the request'
                       : null,
                 ),
+                const SizedBox(height: 16),
+                _buildIssueMediaSection(),
                 const SizedBox(height: 32),
                 BlocBuilder<RepairBloc, RepairState>(
                   builder: (context, state) {

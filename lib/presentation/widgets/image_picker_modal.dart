@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../core/utils/media_upload_limits.dart';
 
 enum ImagePickerSource { gallery, camera }
 
@@ -35,12 +36,30 @@ class ImagePickerModal {
 
     if (source == null) return null;
 
-    if (source == ImagePickerSource.gallery) {
-      return await _pickFromGallery();
-    } else if (source == ImagePickerSource.camera) {
-      return await _pickFromCamera();
+    final pickedFiles = source == ImagePickerSource.gallery
+        ? await _pickFromGallery()
+        : await _pickFromCamera();
+    if (pickedFiles == null || pickedFiles.isEmpty) return pickedFiles;
+
+    final validFiles = <File>[];
+    final oversizedFiles = <File>[];
+    for (final file in pickedFiles) {
+      final fileName = file.path.split(Platform.pathSeparator).last;
+      if (await file.length() <= MediaUploadLimits.maxBytesFor(fileName)) {
+        validFiles.add(file);
+      } else {
+        oversizedFiles.add(file);
+      }
     }
-    return null;
+
+    if (oversizedFiles.isNotEmpty && context.mounted) {
+      final fileName =
+          oversizedFiles.first.path.split(Platform.pathSeparator).last;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(MediaUploadLimits.limitMessage(fileName))),
+      );
+    }
+    return validFiles;
   }
 
   static Future<List<File>?> _pickFromGallery() async {

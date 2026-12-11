@@ -9,14 +9,18 @@ import '../../../../core/di/injection_container.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/models/repair_model.dart';
+import '../../../../core/utils/permission_helper.dart';
 import 'add_repair_request_page.dart';
 import '../../blocs/staff/staff_bloc.dart';
 import '../../widgets/app_entity_action_menu.dart';
 import '../../widgets/confirmation_dialog.dart';
+import '../../widgets/property_media_widgets.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class RepairRequestsPage extends StatefulWidget {
-  const RepairRequestsPage({super.key});
+  final String? initialTicket;
+
+  const RepairRequestsPage({super.key, this.initialTicket});
 
   @override
   State<RepairRequestsPage> createState() => _RepairRequestsPageState();
@@ -29,6 +33,7 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   String _selectedStatusFilter = 'All';
+  bool _initialTicketTabResolved = false;
 
   @override
   void initState() {
@@ -37,7 +42,27 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
+    final initialTicket = widget.initialTicket?.trim();
+    if (initialTicket != null && initialTicket.isNotEmpty) {
+      _searchController.text = initialTicket.toUpperCase();
+      _searchQuery = initialTicket.toLowerCase();
+    }
     _repairBloc = getIt<RepairBloc>()..add(const LoadRepairs());
+  }
+
+  void _selectInitialTicketTab(List<RepairModel> repairs) {
+    if (_initialTicketTabResolved || _searchQuery.isEmpty) return;
+    _initialTicketTabResolved = true;
+
+    for (final repair in repairs) {
+      if (repair.ticket.toLowerCase() == _searchQuery) {
+        final tabIndex = _isExtraService(repair) ? 1 : 0;
+        if (_tabController.index != tabIndex) {
+          _tabController.animateTo(tabIndex);
+        }
+        return;
+      }
+    }
   }
 
   @override
@@ -108,31 +133,56 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
     final dept = tkt.department.toLowerCase();
     final cat = tkt.category.toLowerCase();
 
-    if (dept.contains('clean') || cat.contains('clean') || dept.contains('housekeeping')) {
+    if (dept.contains('clean') ||
+        cat.contains('clean') ||
+        dept.contains('housekeeping')) {
       return Icons.cleaning_services_outlined;
     }
-    if (dept.contains('laundry') || cat.contains('laundry') || cat.contains('ironing') || cat.contains('wash')) {
+    if (dept.contains('laundry') ||
+        cat.contains('laundry') ||
+        cat.contains('ironing') ||
+        cat.contains('wash')) {
       return Icons.local_laundry_service_outlined;
     }
-    if (dept.contains('pest') || cat.contains('pest') || cat.contains('insect') || cat.contains('rodent')) {
+    if (dept.contains('pest') ||
+        cat.contains('pest') ||
+        cat.contains('insect') ||
+        cat.contains('rodent')) {
       return Icons.pest_control_outlined;
     }
-    if (dept.contains('waste') || cat.contains('waste') || cat.contains('trash') || cat.contains('garbage')) {
+    if (dept.contains('waste') ||
+        cat.contains('waste') ||
+        cat.contains('trash') ||
+        cat.contains('garbage')) {
       return Icons.delete_outline_rounded;
     }
-    if (dept.contains('plumb') || cat.contains('plumb') || cat.contains('leak') || cat.contains('pipe')) {
+    if (dept.contains('plumb') ||
+        cat.contains('plumb') ||
+        cat.contains('leak') ||
+        cat.contains('pipe')) {
       return Icons.plumbing_outlined;
     }
-    if (dept.contains('elect') || cat.contains('elect') || cat.contains('wire') || cat.contains('power')) {
+    if (dept.contains('elect') ||
+        cat.contains('elect') ||
+        cat.contains('wire') ||
+        cat.contains('power')) {
       return Icons.bolt_outlined;
     }
-    if (dept.contains('hvac') || dept.contains('ac') || cat.contains('ac') || cat.contains('cooling')) {
+    if (dept.contains('hvac') ||
+        dept.contains('ac') ||
+        cat.contains('ac') ||
+        cat.contains('cooling')) {
       return Icons.ac_unit_outlined;
     }
-    if (dept.contains('carpent') || cat.contains('door') || cat.contains('window') || cat.contains('lock')) {
+    if (dept.contains('carpent') ||
+        cat.contains('door') ||
+        cat.contains('window') ||
+        cat.contains('lock')) {
       return Icons.door_front_door_outlined;
     }
-    if (dept.contains('paint') || cat.contains('paint') || cat.contains('wall')) {
+    if (dept.contains('paint') ||
+        cat.contains('paint') ||
+        cat.contains('wall')) {
       return Icons.format_paint_outlined;
     }
     if (_isExtraService(tkt)) {
@@ -160,31 +210,46 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
 
   Color _getStatusColor(String status) {
     switch (status) {
-      case 'Resolved': return Colors.green;
-      case 'Rejected': return Colors.red;
-      case 'In Progress': return Colors.blue;
-      default: return Colors.orange;
+      case 'Resolved':
+        return Colors.green;
+      case 'Timed Out':
+      case 'Rejected':
+        return Colors.red;
+      case 'Reopened':
+        return Colors.teal;
+      case 'In Progress':
+        return Colors.blue;
+      default:
+        return Colors.orange;
     }
   }
-  
+
   Color _getPriorityColor(String priority) {
     switch (priority) {
-      case 'High': return Colors.red;
-      case 'Medium': return Colors.orange;
-      case 'Low': return Colors.blue;
-      default: return Colors.grey;
+      case 'Critical':
+      case 'High':
+        return Colors.red;
+      case 'Medium':
+        return Colors.orange;
+      case 'Low':
+        return Colors.blue;
+      default:
+        return Colors.grey;
     }
   }
 
   String _formatImageUrl(String url) {
-    if (url.startsWith('data:image') || url.startsWith('http://') || url.startsWith('https://')) {
+    if (url.startsWith('data:image') ||
+        url.startsWith('http://') ||
+        url.startsWith('https://')) {
       return url;
     }
     final cleanBase = ApiConstants.baseUrl.replaceAll('/api', '');
     return '$cleanBase${url.startsWith('/') ? '' : '/'}$url';
   }
 
-  Widget _buildImage(String url, {double? width, double? height, BoxFit fit = BoxFit.cover}) {
+  Widget _buildImage(String url,
+      {double? width, double? height, BoxFit fit = BoxFit.cover}) {
     if (url.startsWith('data:image')) {
       try {
         final base64Data = url.split(',').last;
@@ -237,6 +302,21 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
     );
   }
 
+  Widget _buildMediaThumbnail(
+    String url, {
+    required double width,
+    required double height,
+  }) {
+    if (isVideoMedia(url)) {
+      return SizedBox(
+        width: width,
+        height: height,
+        child: PropertyMediaThumbnail(source: _formatImageUrl(url)),
+      );
+    }
+    return _buildImage(url, width: width, height: height);
+  }
+
   void _openFullScreenImage(BuildContext context, String imageUrl) {
     Navigator.push(
       context,
@@ -249,17 +329,25 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
             elevation: 0,
           ),
           body: Center(
-            child: InteractiveViewer(
-              child: imageUrl.startsWith('data:image')
-                  ? Image.memory(base64Decode(imageUrl.split(',').last))
-                  : CachedNetworkImage(
-                      imageUrl: _formatImageUrl(imageUrl),
-                      placeholder: (context, url) =>
-                          const Center(child: CircularProgressIndicator(color: Colors.white)),
-                      errorWidget: (context, url, error) =>
-                          const Icon(Icons.broken_image, color: Colors.white, size: 48),
-                    ),
-            ),
+            child: isVideoMedia(imageUrl)
+                ? PropertyVideoPlayer(source: _formatImageUrl(imageUrl))
+                : InteractiveViewer(
+                    child: imageUrl.startsWith('data:image')
+                        ? Image.memory(base64Decode(imageUrl.split(',').last))
+                        : CachedNetworkImage(
+                            imageUrl: _formatImageUrl(imageUrl),
+                            placeholder: (context, url) => const Center(
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                              ),
+                            ),
+                            errorWidget: (context, url, error) => const Icon(
+                              Icons.broken_image,
+                              color: Colors.white,
+                              size: 48,
+                            ),
+                          ),
+                  ),
           ),
         ),
       ),
@@ -271,18 +359,25 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
       context: context,
       builder: (ctx) {
         return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(tkt.ticket, style: GoogleFonts.montserrat(fontWeight: FontWeight.bold, fontSize: 18)),
+              Text(tkt.ticket,
+                  style: GoogleFonts.montserrat(
+                      fontWeight: FontWeight.bold, fontSize: 18)),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: _getStatusColor(tkt.status).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text(tkt.status, style: TextStyle(color: _getStatusColor(tkt.status), fontWeight: FontWeight.bold, fontSize: 12)),
+                child: Text(tkt.status,
+                    style: TextStyle(
+                        color: _getStatusColor(tkt.status),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12)),
               ),
             ],
           ),
@@ -293,22 +388,41 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('${tkt.department} • ${tkt.category}', style: GoogleFonts.montserrat(fontWeight: FontWeight.bold, fontSize: 14)),
+                  Text('${tkt.department} • ${tkt.category}',
+                      style: GoogleFonts.montserrat(
+                          fontWeight: FontWeight.bold, fontSize: 14)),
                   const SizedBox(height: 6),
-                  Text('Property: ${tkt.propertyName ?? 'N/A'} (Unit: ${tkt.roomNumber ?? 'N/A'})', style: const TextStyle(fontSize: 13, color: Colors.grey)),
-                  Text('Customer: ${tkt.customerName ?? 'N/A'} (${tkt.customerPhone ?? 'N/A'})', style: const TextStyle(fontSize: 13, color: Colors.grey)),
-                  Text('Assigned Staff: ${tkt.staffName ?? 'Unassigned'}', style: TextStyle(fontSize: 13, color: tkt.staffName != null ? Colors.blue[700] : Colors.grey)),
+                  Text(
+                      'Property: ${tkt.propertyName ?? 'N/A'} (Unit: ${tkt.roomNumber ?? 'N/A'})',
+                      style: const TextStyle(fontSize: 13, color: Colors.grey)),
+                  Text(
+                      'Customer: ${tkt.customerName ?? 'N/A'} (${tkt.customerPhone ?? 'N/A'})',
+                      style: const TextStyle(fontSize: 13, color: Colors.grey)),
+                  Text('Assigned Staff: ${tkt.staffName ?? 'Unassigned'}',
+                      style: TextStyle(
+                          fontSize: 13,
+                          color: tkt.staffName != null
+                              ? Colors.blue[700]
+                              : Colors.grey)),
                   const SizedBox(height: 12),
                   const Divider(),
                   const SizedBox(height: 8),
-                  const Text('Issue Description:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const Text('Issue Description:',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 4),
-                  Text(tkt.description != null && tkt.description!.isNotEmpty ? tkt.description! : 'No description provided', style: const TextStyle(fontSize: 13)),
-                  
-                  // Tenant Initial Photos
+                  Text(
+                      tkt.description != null && tkt.description!.isNotEmpty
+                          ? tkt.description!
+                          : 'No description provided',
+                      style: const TextStyle(fontSize: 13)),
+
+                  // Tenant issue media
                   if (tkt.images.isNotEmpty) ...[
                     const SizedBox(height: 12),
-                    Text('Tenant Reported Photos (${tkt.images.length}):', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    Text('Reported Media (${tkt.images.length}):',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 13)),
                     const SizedBox(height: 6),
                     SizedBox(
                       height: 70,
@@ -322,7 +436,8 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                             onTap: () => _openFullScreenImage(context, imgUrl),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(8),
-                              child: _buildImage(imgUrl, width: 70, height: 70),
+                              child: _buildMediaThumbnail(imgUrl,
+                                  width: 70, height: 70),
                             ),
                           );
                         },
@@ -330,8 +445,9 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                     ),
                   ],
 
-                  // Staff Completion Proof Photos & Notes
-                  if (tkt.completionImages.isNotEmpty || tkt.completionNotes != null) ...[
+                  // Staff completion proof media and notes
+                  if (tkt.completionImages.isNotEmpty ||
+                      tkt.completionNotes != null) ...[
                     const SizedBox(height: 14),
                     Container(
                       padding: const EdgeInsets.all(12),
@@ -345,19 +461,26 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                         children: [
                           Row(
                             children: [
-                              const Icon(Icons.check_circle_outline_rounded, color: Color(0xFF10B981), size: 18),
+                              const Icon(Icons.check_circle_outline_rounded,
+                                  color: Color(0xFF10B981), size: 18),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
                                   'Proof of Resolution (by ${tkt.staffName ?? 'Staff'}):',
-                                  style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0F172A), fontSize: 13),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF0F172A),
+                                      fontSize: 13),
                                 ),
                               ),
                             ],
                           ),
-                          if (tkt.completionNotes != null && tkt.completionNotes!.isNotEmpty) ...[
+                          if (tkt.completionNotes != null &&
+                              tkt.completionNotes!.isNotEmpty) ...[
                             const SizedBox(height: 6),
-                            Text(tkt.completionNotes!, style: const TextStyle(fontSize: 12, color: Colors.black87)),
+                            Text(tkt.completionNotes!,
+                                style: const TextStyle(
+                                    fontSize: 12, color: Colors.black87)),
                           ],
                           if (tkt.completionImages.isNotEmpty) ...[
                             const SizedBox(height: 8),
@@ -366,14 +489,17 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                               child: ListView.separated(
                                 scrollDirection: Axis.horizontal,
                                 itemCount: tkt.completionImages.length,
-                                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                                separatorBuilder: (_, __) =>
+                                    const SizedBox(width: 8),
                                 itemBuilder: (context, idx) {
                                   final imgUrl = tkt.completionImages[idx];
                                   return GestureDetector(
-                                    onTap: () => _openFullScreenImage(context, imgUrl),
+                                    onTap: () =>
+                                        _openFullScreenImage(context, imgUrl),
                                     child: ClipRRect(
                                       borderRadius: BorderRadius.circular(8),
-                                      child: _buildImage(imgUrl, width: 70, height: 70),
+                                      child: _buildMediaThumbnail(imgUrl,
+                                          width: 70, height: 70),
                                     ),
                                   );
                                 },
@@ -415,20 +541,29 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
             if (state is StaffLoaded) {
               final activeStaff = state.staff.where((s) => s.isActive).toList();
               return AlertDialog(
-                title: Text('Assign Staff', style: GoogleFonts.montserrat(fontWeight: FontWeight.bold)),
+                title: Text('Assign Staff',
+                    style: GoogleFonts.montserrat(fontWeight: FontWeight.bold)),
                 content: DropdownButtonFormField<String>(
-                  decoration: const InputDecoration(labelText: 'Select Staff Member', border: OutlineInputBorder()),
-                  items: activeStaff.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))).toList(),
+                  decoration: const InputDecoration(
+                      labelText: 'Select Staff Member',
+                      border: OutlineInputBorder()),
+                  items: activeStaff
+                      .map((c) =>
+                          DropdownMenuItem(value: c.id, child: Text(c.name)))
+                      .toList(),
                   onChanged: (val) {
                     selectedStaffId = val;
                   },
                 ),
                 actions: [
-                  TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancel')),
                   ElevatedButton(
                     onPressed: () {
                       if (selectedStaffId != null) {
-                        _repairBloc.add(AssignRepairStaff(repairId, selectedStaffId!));
+                        _repairBloc
+                            .add(AssignRepairStaff(repairId, selectedStaffId!));
                       }
                       Navigator.pop(context);
                     },
@@ -476,8 +611,7 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Icon(_getServiceIcon(tkt),
-                        color: priorityColor, size: 24),
+                    Icon(_getServiceIcon(tkt), color: priorityColor, size: 24),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -554,13 +688,40 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                       onView: () => _showTicketDetailsDialog(context, tkt),
                       viewLabel: 'View Details & Proof',
                       customActions: [
-                        AppActionMenuItem(
-                          label: 'Assign Staff',
-                          icon: Icons.person_add_outlined,
-                          color: Colors.blue[700],
-                          onTap: () => _showAssignStaffDialog(tkt.id),
-                        ),
-                        if (tkt.status != 'Resolved')
+                        if ((tkt.status.toLowerCase() == 'rejected' ||
+                                tkt.status.toLowerCase() == 'resolved') &&
+                            PermissionHelper.hasPermission(
+                                context, 'edit_repairs'))
+                          AppActionMenuItem(
+                            label: 'Reopen Ticket',
+                            icon: Icons.restart_alt,
+                            color: Colors.teal[700],
+                            onTap: () {
+                              ConfirmationDialog.show(
+                                context: context,
+                                title:
+                                    'Reopen ${_isExtraService(tkt) ? 'Service Request' : 'Repair Request'}',
+                                content:
+                                    'Reopen ticket "${tkt.ticket}"? It will be marked Reopened, clear the previous staff assignment and resolution proof, and allow work to continue.',
+                                confirmText: 'Reopen',
+                                cancelText: 'Cancel',
+                                onConfirm: () => _repairBloc.add(
+                                    UpdateRepairStatus(tkt.id, 'Reopened')),
+                              );
+                            },
+                          ),
+                        if (tkt.status.toLowerCase() != 'resolved' &&
+                            PermissionHelper.hasPermission(
+                                context, 'assign_repairs'))
+                          AppActionMenuItem(
+                            label: 'Assign Staff',
+                            icon: Icons.person_add_outlined,
+                            color: Colors.blue[700],
+                            onTap: () => _showAssignStaffDialog(tkt.id),
+                          ),
+                        if (tkt.status.toLowerCase() != 'resolved' &&
+                            PermissionHelper.hasPermission(
+                                context, 'edit_repairs'))
                           AppActionMenuItem(
                             label: 'Mark Resolved',
                             icon: Icons.check_circle_outline,
@@ -568,7 +729,10 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                             onTap: () => _repairBloc
                                 .add(UpdateRepairStatus(tkt.id, 'Resolved')),
                           ),
-                        if (tkt.status != 'Rejected')
+                        if (tkt.status.toLowerCase() != 'resolved' &&
+                            tkt.status.toLowerCase() != 'rejected' &&
+                            PermissionHelper.hasPermission(
+                                context, 'edit_repairs'))
                           AppActionMenuItem(
                             label: 'Reject Ticket',
                             icon: Icons.cancel_outlined,
@@ -577,14 +741,15 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                             onTap: () {
                               ConfirmationDialog.show(
                                 context: context,
-                                title: 'Reject ${_isExtraService(tkt) ? 'Service Request' : 'Repair Request'}',
+                                title:
+                                    'Reject ${_isExtraService(tkt) ? 'Service Request' : 'Repair Request'}',
                                 content:
                                     'Are you sure you want to mark ticket "${tkt.ticket}" as rejected?',
                                 confirmText: 'Reject',
                                 cancelText: 'Cancel',
                                 isDestructive: true,
-                                onConfirm: () => _repairBloc
-                                    .add(UpdateRepairStatus(tkt.id, 'Rejected')),
+                                onConfirm: () => _repairBloc.add(
+                                    UpdateRepairStatus(tkt.id, 'Rejected')),
                               );
                             },
                           ),
@@ -734,7 +899,8 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                               onTap: () => _openFullScreenImage(context, img),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(6),
-                                child: _buildImage(img, width: 48, height: 48),
+                                child: _buildMediaThumbnail(img,
+                                    width: 48, height: 48),
                               ),
                             ),
                           ),
@@ -748,8 +914,11 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                                 children: [
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(6),
-                                    child: _buildImage(img,
-                                        width: 48, height: 48),
+                                    child: _buildMediaThumbnail(
+                                      img,
+                                      width: 48,
+                                      height: 48,
+                                    ),
                                   ),
                                   Positioned(
                                     bottom: 0,
@@ -885,6 +1054,9 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
       value: _repairBloc,
       child: BlocConsumer<RepairBloc, RepairState>(
         listener: (context, state) {
+          if (state is RepairLoaded) {
+            _selectInitialTicketTab(state.repairs);
+          }
           if (state is RepairLoaded && state.operationSuccess != null) {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                 content: Text(state.operationSuccess!),
@@ -901,9 +1073,12 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
           }
         },
         builder: (context, state) {
-          final allRepairs = state is RepairLoaded ? state.repairs : <RepairModel>[];
-          final repairTickets = allRepairs.where((t) => !_isExtraService(t)).toList();
-          final extraTickets = allRepairs.where((t) => _isExtraService(t)).toList();
+          final allRepairs =
+              state is RepairLoaded ? state.repairs : <RepairModel>[];
+          final repairTickets =
+              allRepairs.where((t) => !_isExtraService(t)).toList();
+          final extraTickets =
+              allRepairs.where((t) => _isExtraService(t)).toList();
 
           final filteredRepairs = _applyFilters(repairTickets);
           final filteredExtras = _applyFilters(extraTickets);
@@ -975,7 +1150,8 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
             body: state is RepairLoading || state is RepairInitial
                 ? const Center(child: CircularProgressIndicator())
                 : state is RepairError
-                    ? Center(child: Text('Error loading services: ${state.message}'))
+                    ? Center(
+                        child: Text('Error loading services: ${state.message}'))
                     : Column(
                         children: [
                           // Top Search and Filter Section
@@ -1000,10 +1176,12 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                                       fontSize: 13,
                                       color: Colors.grey[400],
                                     ),
-                                    prefixIcon: const Icon(Icons.search, color: Color(0xFF2F92D0)),
+                                    prefixIcon: const Icon(Icons.search,
+                                        color: Color(0xFF2F92D0)),
                                     suffixIcon: _searchQuery.isNotEmpty
                                         ? IconButton(
-                                            icon: const Icon(Icons.clear, color: Colors.grey),
+                                            icon: const Icon(Icons.clear,
+                                                color: Colors.grey),
                                             onPressed: () {
                                               _searchController.clear();
                                               setState(() {
@@ -1020,15 +1198,18 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                                     ),
                                     border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                                      borderSide: const BorderSide(
+                                          color: Color(0xFFE2E8F0)),
                                     ),
                                     enabledBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                                      borderSide: const BorderSide(
+                                          color: Color(0xFFE2E8F0)),
                                     ),
                                     focusedBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: const BorderSide(color: Color(0xFF2F92D0)),
+                                      borderSide: const BorderSide(
+                                          color: Color(0xFF2F92D0)),
                                     ),
                                   ),
                                 ),
@@ -1041,13 +1222,17 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                                     children: [
                                       'All',
                                       'Pending',
+                                      'Reopened',
+                                      'Timed Out',
                                       'In Progress',
                                       'Resolved',
                                       'Rejected',
                                     ].map((status) {
-                                      final isSelected = _selectedStatusFilter == status;
+                                      final isSelected =
+                                          _selectedStatusFilter == status;
                                       return Padding(
-                                        padding: const EdgeInsets.only(right: 8),
+                                        padding:
+                                            const EdgeInsets.only(right: 8),
                                         child: ChoiceChip(
                                           label: Text(status),
                                           labelStyle: GoogleFonts.montserrat(
@@ -1060,10 +1245,13 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                                                 : const Color(0xFF475569),
                                           ),
                                           selected: isSelected,
-                                          selectedColor: const Color(0xFF2F92D0),
-                                          backgroundColor: const Color(0xFFF1F5F9),
+                                          selectedColor:
+                                              const Color(0xFF2F92D0),
+                                          backgroundColor:
+                                              const Color(0xFFF1F5F9),
                                           shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(20),
+                                            borderRadius:
+                                                BorderRadius.circular(20),
                                             side: BorderSide(
                                               color: isSelected
                                                   ? const Color(0xFF2F92D0)
@@ -1098,7 +1286,8 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                                   emptyTitle: 'No repair requests found',
                                   emptySubtitle:
                                       'Plumbing, electrical, AC, door/window and other repair tickets will appear here',
-                                  ticketsLabel: 'Repair Tickets (${filteredRepairs.length})',
+                                  ticketsLabel:
+                                      'Repair Tickets (${filteredRepairs.length})',
                                 ),
                                 _buildTabContent(
                                   context,
@@ -1107,32 +1296,39 @@ class _RepairRequestsPageState extends State<RepairRequestsPage>
                                   emptyTitle: 'No extra service requests found',
                                   emptySubtitle:
                                       'House cleaning, laundry, pest control and other extra services will appear here',
-                                  ticketsLabel: 'Extra Services (${filteredExtras.length})',
+                                  ticketsLabel:
+                                      'Extra Services (${filteredExtras.length})',
                                 ),
                               ],
                             ),
                           ),
                         ],
                       ),
-            floatingActionButton: FloatingActionButton(
-              onPressed: () async {
-                final currentServiceType = _tabController.index == 1 ? 'Extras' : 'Repairs';
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => BlocProvider.value(
-                      value: _repairBloc,
-                      child: AddRepairRequestPage(initialServiceType: currentServiceType),
-                    ),
-                  ),
-                );
-                if (context.mounted) {
-                  _repairBloc.add(const LoadRepairs());
-                }
-              },
-              backgroundColor: const Color(0xFF2F92D0),
-              child: const Icon(Icons.add, color: Colors.white),
-            ),
+            floatingActionButton:
+                PermissionHelper.hasPermission(context, 'create_repairs')
+                    ? FloatingActionButton(
+                        onPressed: () async {
+                          final currentServiceType =
+                              _tabController.index == 1 ? 'Extras' : 'Repairs';
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => BlocProvider.value(
+                                value: _repairBloc,
+                                child: AddRepairRequestPage(
+                                  initialServiceType: currentServiceType,
+                                ),
+                              ),
+                            ),
+                          );
+                          if (context.mounted) {
+                            _repairBloc.add(const LoadRepairs());
+                          }
+                        },
+                        backgroundColor: const Color(0xFF2F92D0),
+                        child: const Icon(Icons.add, color: Colors.white),
+                      )
+                    : null,
           );
         },
       ),

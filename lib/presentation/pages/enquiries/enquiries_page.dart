@@ -5,6 +5,7 @@ import '../../blocs/enquiry/enquiry_bloc.dart';
 import '../../blocs/enquiry/enquiry_state.dart';
 import '../../blocs/enquiry/enquiry_event.dart';
 import '../../../core/models/property_model.dart';
+import '../../../core/utils/permission_helper.dart';
 import '../../widgets/app_entity_action_menu.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -102,61 +103,85 @@ class _EnquiriesPageState extends State<EnquiriesPage> {
                     _buildDetailRow('Details', enq.details ?? 'N/A'),
                     _buildDetailRow('Enquiry Date', enq.date),
                     _buildDetailRow('Current Status', enq.status),
-                    const SizedBox(height: 20),
-                    const Divider(),
-                    const SizedBox(height: 12),
-                    Text('Update Status',
-                        style: GoogleFonts.montserrat(
-                            fontSize: 16, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () {
-                              context.read<EnquiryBloc>().add(
-                                  UpdateEnquiryStatus(
-                                      id: enq.id, status: 'Approved'));
-                              Navigator.pop(ctx);
-                            },
-                            style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.green,
-                                side: const BorderSide(color: Colors.green)),
-                            child: const Text('Approve'),
+                    if (PermissionHelper.hasPermission(
+                        context, 'manage_enquiries')) ...[
+                      const SizedBox(height: 20),
+                      const Divider(),
+                      const SizedBox(height: 12),
+                      Text('Update Status',
+                          style: GoogleFonts.montserrat(
+                              fontSize: 16, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () {
+                                context.read<EnquiryBloc>().add(
+                                    UpdateEnquiryStatus(
+                                        id: enq.id, status: 'Approved'));
+                                Navigator.pop(ctx);
+                              },
+                              style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.green,
+                                  side: const BorderSide(color: Colors.green),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 14,
+                                  )),
+                              child: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Approve', maxLines: 1),
+                              ),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () {
-                              context.read<EnquiryBloc>().add(
-                                  UpdateEnquiryStatus(
-                                      id: enq.id, status: 'Called'));
-                              Navigator.pop(ctx);
-                            },
-                            style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.blue,
-                                side: const BorderSide(color: Colors.blue)),
-                            child: const Text('Mark Called'),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () {
+                                context.read<EnquiryBloc>().add(
+                                    UpdateEnquiryStatus(
+                                        id: enq.id, status: 'Called'));
+                                Navigator.pop(ctx);
+                              },
+                              style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.blue,
+                                  side: const BorderSide(color: Colors.blue),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 14,
+                                  )),
+                              child: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Mark Called', maxLines: 1),
+                              ),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () {
-                              context.read<EnquiryBloc>().add(
-                                  UpdateEnquiryStatus(
-                                      id: enq.id, status: 'Rejected'));
-                              Navigator.pop(ctx);
-                            },
-                            style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.red,
-                                side: const BorderSide(color: Colors.red)),
-                            child: const Text('Reject'),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () {
+                                context.read<EnquiryBloc>().add(
+                                    UpdateEnquiryStatus(
+                                        id: enq.id, status: 'Rejected'));
+                                Navigator.pop(ctx);
+                              },
+                              style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.red,
+                                  side: const BorderSide(color: Colors.red),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 14,
+                                  )),
+                              child: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Reject', maxLines: 1),
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -263,29 +288,35 @@ class _EnquiriesPageState extends State<EnquiriesPage> {
                       viewLabel: 'View Details',
                       customActions: [
                         if (enq.phone.isNotEmpty)
+                          if (PermissionHelper.hasPermission(
+                              context, 'manage_enquiries'))
+                            AppActionMenuItem(
+                              label: 'Call Customer',
+                              icon: Icons.phone,
+                              color: Colors.green[700],
+                              onTap: () => launchUrl(
+                                  Uri.parse('tel:${enq.phone.trim()}')),
+                            ),
+                        if (PermissionHelper.hasPermission(
+                            context, 'manage_enquiries'))
                           AppActionMenuItem(
-                            label: 'Call Customer',
-                            icon: Icons.phone,
+                            label: 'Approve Enquiry',
+                            icon: Icons.check_circle_outline,
                             color: Colors.green[700],
-                            onTap: () =>
-                                launchUrl(Uri.parse('tel:${enq.phone.trim()}')),
+                            onTap: () => context.read<EnquiryBloc>().add(
+                                UpdateEnquiryStatus(
+                                    id: enq.id, status: 'Approved')),
                           ),
-                        AppActionMenuItem(
-                          label: 'Approve Enquiry',
-                          icon: Icons.check_circle_outline,
-                          color: Colors.green[700],
-                          onTap: () => context.read<EnquiryBloc>().add(
-                              UpdateEnquiryStatus(
-                                  id: enq.id, status: 'Approved')),
-                        ),
-                        AppActionMenuItem(
-                          label: 'Mark as Called',
-                          icon: Icons.phone_callback_outlined,
-                          color: Colors.blue[700],
-                          onTap: () => context.read<EnquiryBloc>().add(
-                              UpdateEnquiryStatus(
-                                  id: enq.id, status: 'Called')),
-                        ),
+                        if (PermissionHelper.hasPermission(
+                            context, 'manage_enquiries'))
+                          AppActionMenuItem(
+                            label: 'Mark as Called',
+                            icon: Icons.phone_callback_outlined,
+                            color: Colors.blue[700],
+                            onTap: () => context.read<EnquiryBloc>().add(
+                                UpdateEnquiryStatus(
+                                    id: enq.id, status: 'Called')),
+                          ),
                         AppActionMenuItem(
                           label: 'Reject Enquiry',
                           icon: Icons.cancel_outlined,
@@ -648,7 +679,9 @@ class _EnquiriesPageState extends State<EnquiriesPage> {
         children: [
           Text(label, style: const TextStyle(color: Colors.grey, fontSize: 12)),
           const SizedBox(height: 4),
-          Text(value, style: GoogleFonts.montserrat(fontSize: 16, fontWeight: FontWeight.w500)),
+          Text(value,
+              style: GoogleFonts.montserrat(
+                  fontSize: 16, fontWeight: FontWeight.w500)),
         ],
       ),
     );

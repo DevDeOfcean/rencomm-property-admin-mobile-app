@@ -8,9 +8,12 @@ import '../../blocs/auth/auth_state.dart';
 import '../../../core/utils/validators.dart';
 
 import '../../blocs/settings/settings_bloc.dart';
+import '../../../core/utils/storage_helper.dart';
 
 class RegistrationPage extends StatefulWidget {
-  const RegistrationPage({super.key});
+  final bool isEditingPending;
+
+  const RegistrationPage({super.key, this.isEditingPending = false});
 
   @override
   State<RegistrationPage> createState() => _RegistrationPageState();
@@ -26,6 +29,28 @@ class _RegistrationPageState extends State<RegistrationPage> {
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isEditingPending) _loadPendingProfile();
+  }
+
+  Future<void> _loadPendingProfile() async {
+    final profile = await StorageHelper.getPendingProfile();
+    if (!mounted || profile == null) return;
+    final name = (profile['name'] ?? '').toString().trim().split(RegExp(r'\s+'));
+    final countryCode = context.read<SettingsBloc>().state.country.dialCode;
+    var phone = (profile['phone'] ?? '').toString();
+    if (phone.startsWith(countryCode)) phone = phone.substring(countryCode.length);
+    setState(() {
+      _firstNameController.text = name.isEmpty ? '' : name.first;
+      _lastNameController.text = name.length > 1 ? name.skip(1).join(' ') : '';
+      _companyNameController.text = (profile['companyName'] ?? '').toString();
+      _emailController.text = (profile['email'] ?? '').toString();
+      _phoneController.text = phone;
+    });
+  }
 
   @override
   void dispose() {
@@ -52,12 +77,23 @@ class _RegistrationPageState extends State<RegistrationPage> {
           rawPhone = '${currentCountry.dialCode}$rawPhone';
         }
       }
-      context.read<AuthBloc>().add(AuthRegisterRequested(
-        name: name,
-        email: _emailController.text,
-        password: _passwordController.text,
-        phone: rawPhone,
-      ));
+      if (widget.isEditingPending) {
+        context.read<AuthBloc>().add(AuthUpdatePendingRegistration(
+              name: name,
+              email: _emailController.text.trim(),
+              password: _passwordController.text,
+              phone: rawPhone,
+              companyName: _companyNameController.text.trim(),
+            ));
+      } else {
+        context.read<AuthBloc>().add(AuthRegisterRequested(
+              name: name,
+              email: _emailController.text.trim(),
+              password: _passwordController.text,
+              phone: rawPhone,
+              companyName: _companyNameController.text.trim(),
+            ));
+      }
     }
   }
 
@@ -77,8 +113,12 @@ class _RegistrationPageState extends State<RegistrationPage> {
       body: SafeArea(
         child: BlocConsumer<AuthBloc, AuthState>(
           listener: (context, state) {
-            if (state is AuthAuthenticated) {
-              Navigator.pushNamed(context, AppRoutes.subscriptionPlan);
+            if (state is AuthRegistrationPending) {
+              if (widget.isEditingPending) {
+                Navigator.pop(context);
+              } else {
+                Navigator.pushNamed(context, AppRoutes.subscriptionPlan);
+              }
             } else if (state is AuthError) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(content: Text(state.message), backgroundColor: Colors.red),
@@ -94,7 +134,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Create an Account',
+                  widget.isEditingPending ? 'Edit Registration Details' : 'Create an Account',
                   style: GoogleFonts.montserrat(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
@@ -103,7 +143,9 @@ class _RegistrationPageState extends State<RegistrationPage> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Sign up as a Property Manager to continue.',
+                  widget.isEditingPending
+                      ? 'Update your details before choosing a subscription.'
+                      : 'Sign up as a Property Admin to continue.',
                   style: GoogleFonts.montserrat(
                     fontSize: 14,
                     color: Colors.grey[600],
@@ -173,7 +215,10 @@ class _RegistrationPageState extends State<RegistrationPage> {
                   label: 'Password',
                   icon: Icons.lock_outline,
                   obscureText: true,
-                  validator: (val) => Validators.minLength(context, val, 6, fieldName: 'Password'),
+                  validator: (val) {
+                    if (widget.isEditingPending && (val == null || val.isEmpty)) return null;
+                    return Validators.minLength(context, val, 6, fieldName: 'Password');
+                  },
                 ),
                 const SizedBox(height: 16),
                 _buildTextField(
@@ -182,10 +227,15 @@ class _RegistrationPageState extends State<RegistrationPage> {
                   icon: Icons.lock_outline,
                   obscureText: true,
                   validator: (val) {
+                    if (widget.isEditingPending &&
+                        (val == null || val.isEmpty) &&
+                        _passwordController.text.isEmpty) {
+                      return null;
+                    }
                     if (val != _passwordController.text) {
                       return 'Passwords do not match';
                     }
-                    if (val == null || val.isEmpty) {
+                    if (!widget.isEditingPending && (val == null || val.isEmpty)) {
                       return 'Please confirm your password';
                     }
                     return null;
@@ -204,7 +254,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
                   child: state is AuthLoading 
                     ? const CircularProgressIndicator(color: Colors.white) 
                     : Text(
-                        'Register',
+                        widget.isEditingPending ? 'Save Details' : 'Continue to Subscription',
                         style: GoogleFonts.montserrat(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -214,11 +264,9 @@ class _RegistrationPageState extends State<RegistrationPage> {
                 ),
                 const SizedBox(height: 16),
                 TextButton(
-                  onPressed: () {
-                    Navigator.pop(context); // Go back to login
-                  },
+                  onPressed: () => Navigator.pop(context),
                   child: Text(
-                    'Already have an account? Login here',
+                    widget.isEditingPending ? 'Back to plans' : 'Already have an account? Login here',
                     style: GoogleFonts.montserrat(
                       fontWeight: FontWeight.w600,
                       color: Theme.of(context).primaryColor,

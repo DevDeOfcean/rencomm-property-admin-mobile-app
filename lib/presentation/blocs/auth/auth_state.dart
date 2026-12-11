@@ -25,6 +25,24 @@ class AuthAuthenticated extends AuthState {
   List<Object?> get props => [user];
 }
 
+class AuthSubscriptionRequired extends AuthState {
+  final String message;
+
+  const AuthSubscriptionRequired(this.message);
+
+  @override
+  List<Object?> get props => [message];
+}
+
+class AuthRegistrationPending extends AuthState {
+  final User user;
+
+  const AuthRegistrationPending(this.user);
+
+  @override
+  List<Object?> get props => [user];
+}
+
 class AuthUnauthenticated extends AuthState {
   const AuthUnauthenticated();
 }

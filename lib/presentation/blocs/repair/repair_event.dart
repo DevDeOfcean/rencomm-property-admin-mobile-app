@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:equatable/equatable.dart';
 
 abstract class RepairEvent extends Equatable {
@@ -48,17 +50,17 @@ class AssignRepairStaff extends RepairEvent {
 class ResolveRepairRequest extends RepairEvent {
   final String id;
   final String status;
-  final List<String>? completionImages;
+  final List<File>? completionMedia;
   final String? completionNotes;
 
   const ResolveRepairRequest(
     this.id, {
     required this.status,
-    this.completionImages,
+    this.completionMedia,
     this.completionNotes,
   });
 
   @override
-  List<Object?> get props => [id, status, completionImages, completionNotes];
+  List<Object?> get props => [id, status, completionMedia, completionNotes];
 }
 

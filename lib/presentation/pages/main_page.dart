@@ -40,16 +40,13 @@ class _MainPageState extends State<MainPage> {
   }
 
   List<Widget> _getPages(BuildContext context, AuthState authState) {
-    if (_isStaff(authState)) {
-      return const [
-        StaffRepairsPage(),
-        ProfilePage(),
-      ];
-    }
-
     final pages = <Widget>[];
     if (PermissionHelper.hasPermission(context, 'view_analytics')) {
       pages.add(const DashboardPage());
+    }
+    if (_isStaff(authState) &&
+        PermissionHelper.hasPermission(context, 'view_repairs')) {
+      pages.add(const StaffRepairsPage());
     }
     if (PermissionHelper.hasPermission(context, 'view_tenants')) {
       pages.add(const TenantsPage());
@@ -61,6 +58,54 @@ class _MainPageState extends State<MainPage> {
     return pages;
   }
 
+  List<BottomNavigationBarItem> _getNavigationItems(
+    BuildContext context,
+    AuthState authState,
+  ) {
+    final items = <BottomNavigationBarItem>[];
+    if (PermissionHelper.hasPermission(context, 'view_analytics')) {
+      items.add(
+        BottomNavigationBarItem(
+          icon: const Icon(Icons.dashboard),
+          label: AppLocalizations.of(context)!.dashboard,
+        ),
+      );
+    }
+    if (_isStaff(authState) &&
+        PermissionHelper.hasPermission(context, 'view_repairs')) {
+      items.add(
+        const BottomNavigationBarItem(
+          icon: Icon(Icons.build_outlined),
+          activeIcon: Icon(Icons.build_rounded),
+          label: 'My Tasks',
+        ),
+      );
+    }
+    if (PermissionHelper.hasPermission(context, 'view_tenants')) {
+      items.add(
+        BottomNavigationBarItem(
+          icon: const Icon(Icons.people),
+          label: AppLocalizations.of(context)!.tenants,
+        ),
+      );
+    }
+    if (PermissionHelper.hasPermission(context, 'view_payments')) {
+      items.add(
+        BottomNavigationBarItem(
+          icon: const Icon(Icons.payment),
+          label: AppLocalizations.of(context)!.payments,
+        ),
+      );
+    }
+    items.add(
+      BottomNavigationBarItem(
+        icon: const Icon(Icons.person),
+        label: AppLocalizations.of(context)!.profile,
+      ),
+    );
+    return items;
+  }
+
   void _onItemTapped(int index) {
     context.read<NavigationCubit>().setIndex(index);
   }
@@ -69,8 +114,8 @@ class _MainPageState extends State<MainPage> {
   Widget build(BuildContext context) {
     return BlocBuilder<AuthBloc, AuthState>(
       builder: (context, authState) {
-        final isStaffUser = _isStaff(authState);
         final pages = _getPages(context, authState);
+        final navigationItems = _getNavigationItems(context, authState);
 
         return BlocBuilder<NavigationCubit, int>(
           builder: (context, currentIndex) {
@@ -94,40 +139,7 @@ class _MainPageState extends State<MainPage> {
                             fontWeight: FontWeight.w500, fontSize: 11),
                         elevation: 8,
                         showUnselectedLabels: true,
-                        items: isStaffUser
-                            ? const <BottomNavigationBarItem>[
-                                BottomNavigationBarItem(
-                                  icon: Icon(Icons.build_outlined),
-                                  activeIcon: Icon(Icons.build_rounded),
-                                  label: 'My Tasks',
-                                ),
-                                BottomNavigationBarItem(
-                                  icon: Icon(Icons.person_outline),
-                                  activeIcon: Icon(Icons.person),
-                                  label: 'Profile',
-                                ),
-                              ]
-                            : <BottomNavigationBarItem>[
-                                if (PermissionHelper.hasPermission(
-                                    context, 'view_analytics'))
-                                  BottomNavigationBarItem(
-                                    icon: const Icon(Icons.dashboard),
-                                    label: AppLocalizations.of(context)!.dashboard,
-                                  ),
-                                if (PermissionHelper.hasPermission(
-                                    context, 'view_tenants'))
-                                  BottomNavigationBarItem(
-                                      icon: const Icon(Icons.people),
-                                      label: AppLocalizations.of(context)!.tenants),
-                                if (PermissionHelper.hasPermission(
-                                    context, 'view_payments'))
-                                  BottomNavigationBarItem(
-                                      icon: const Icon(Icons.payment),
-                                      label: AppLocalizations.of(context)!.payments),
-                                BottomNavigationBarItem(
-                                    icon: const Icon(Icons.person),
-                                    label: AppLocalizations.of(context)!.profile),
-                              ],
+                        items: navigationItems,
                         currentIndex: actualIndex,
                         onTap: _onItemTapped,
                       ),

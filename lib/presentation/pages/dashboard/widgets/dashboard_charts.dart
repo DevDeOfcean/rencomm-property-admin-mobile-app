@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -136,77 +138,85 @@ class DashboardCharts extends StatelessWidget {
       if (prop.revenue > maxRevenue) maxRevenue = prop.revenue;
     }
 
-    if (maxRevenue == 0) maxRevenue = 1000;
+    if (maxRevenue <= 0) maxRevenue = 1000;
+    final chartWidth = math.max(320.0, propertyAnalytics.length * 80.0);
 
     return Card(
       elevation: 2,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
-        child: AspectRatio(
-          aspectRatio: 1.5,
-          child: BarChart(
-            BarChartData(
-              alignment: BarChartAlignment.spaceAround,
-              maxY: maxRevenue * 1.2,
-              barTouchData: const BarTouchData(enabled: true),
-              titlesData: FlTitlesData(
-                show: true,
-                bottomTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    getTitlesWidget: (value, meta) {
-                      if (value.toInt() >= 0 &&
-                          value.toInt() < propertyAnalytics.length) {
-                        final name = propertyAnalytics[value.toInt()].name;
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 8.0),
-                          child: Text(
-                            name.length > 10
-                                ? '${name.substring(0, 8)}...'
-                                : name,
-                            style: const TextStyle(fontSize: 10),
-                          ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: chartWidth,
+            height: 250,
+            child: BarChart(
+              BarChartData(
+                alignment: BarChartAlignment.spaceAround,
+                maxY: maxRevenue * 1.2,
+                barTouchData: const BarTouchData(enabled: true),
+                titlesData: FlTitlesData(
+                  show: true,
+                  bottomTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      getTitlesWidget: (value, meta) {
+                        if (value.toInt() >= 0 &&
+                            value.toInt() < propertyAnalytics.length) {
+                          final name = propertyAnalytics[value.toInt()].name;
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8.0),
+                            child: Text(
+                              name.length > 10
+                                  ? '${name.substring(0, 9)}…'
+                                  : name,
+                              maxLines: 2,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 9),
+                            ),
+                          );
+                        }
+                        return const Text('');
+                      },
+                      reservedSize: 30,
+                    ),
+                  ),
+                  leftTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 40,
+                      interval: maxRevenue * 1.2 / 4,
+                      getTitlesWidget: (value, meta) {
+                        return Text(
+                          value.toInt().toString(),
+                          style: const TextStyle(fontSize: 10),
                         );
-                      }
-                      return const Text('');
-                    },
-                    reservedSize: 30,
+                      },
+                    ),
                   ),
+                  topTitles:
+                      const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  rightTitles:
+                      const AxisTitles(sideTitles: SideTitles(showTitles: false)),
                 ),
-                leftTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: 40,
-                    getTitlesWidget: (value, meta) {
-                      return Text(
-                        value.toInt().toString(),
-                        style: const TextStyle(fontSize: 10),
-                      );
-                    },
-                  ),
-                ),
-                topTitles:
-                    const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                rightTitles:
-                    const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                gridData: const FlGridData(show: false),
+                borderData: FlBorderData(show: false),
+                barGroups: propertyAnalytics.asMap().entries.map((entry) {
+                  return BarChartGroupData(
+                    x: entry.key,
+                    barRods: [
+                      BarChartRodData(
+                        toY: entry.value.revenue,
+                        color: Colors.blueAccent,
+                        width: 16,
+                        borderRadius:
+                            const BorderRadius.vertical(top: Radius.circular(4)),
+                      )
+                    ],
+                  );
+                }).toList(),
               ),
-              gridData: const FlGridData(show: false),
-              borderData: FlBorderData(show: false),
-              barGroups: propertyAnalytics.asMap().entries.map((entry) {
-                return BarChartGroupData(
-                  x: entry.key,
-                  barRods: [
-                    BarChartRodData(
-                      toY: entry.value.revenue,
-                      color: Colors.blueAccent,
-                      width: 16,
-                      borderRadius:
-                          const BorderRadius.vertical(top: Radius.circular(4)),
-                    )
-                  ],
-                );
-              }).toList(),
             ),
           ),
         ),
@@ -226,79 +236,87 @@ class DashboardCharts extends StatelessWidget {
       );
     }
 
+    final chartWidth = math.max(320.0, propertyAnalytics.length * 80.0);
+
     return Card(
       elevation: 2,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
-        child: AspectRatio(
-          aspectRatio: 1.5,
-          child: BarChart(
-            BarChartData(
-              alignment: BarChartAlignment.spaceAround,
-              maxY: 100,
-              barTouchData: const BarTouchData(enabled: true),
-              titlesData: FlTitlesData(
-                show: true,
-                bottomTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    getTitlesWidget: (value, meta) {
-                      if (value.toInt() >= 0 &&
-                          value.toInt() < propertyAnalytics.length) {
-                        final name = propertyAnalytics[value.toInt()].name;
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 8.0),
-                          child: Text(
-                            name.length > 10
-                                ? '${name.substring(0, 8)}...'
-                                : name,
-                            style: const TextStyle(fontSize: 10),
-                          ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: chartWidth,
+            height: 250,
+            child: BarChart(
+              BarChartData(
+                alignment: BarChartAlignment.spaceAround,
+                maxY: 100,
+                barTouchData: const BarTouchData(enabled: true),
+                titlesData: FlTitlesData(
+                  show: true,
+                  bottomTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      getTitlesWidget: (value, meta) {
+                        if (value.toInt() >= 0 &&
+                            value.toInt() < propertyAnalytics.length) {
+                          final name = propertyAnalytics[value.toInt()].name;
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8.0),
+                            child: Text(
+                              name.length > 10
+                                  ? '${name.substring(0, 9)}…'
+                                  : name,
+                              maxLines: 2,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 9),
+                            ),
+                          );
+                        }
+                        return const Text('');
+                      },
+                      reservedSize: 30,
+                    ),
+                  ),
+                  leftTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 40,
+                      getTitlesWidget: (value, meta) {
+                        return Text(
+                          '${value.toInt()}%',
+                          style: const TextStyle(fontSize: 10),
                         );
-                      }
-                      return const Text('');
-                    },
-                    reservedSize: 30,
+                      },
+                    ),
                   ),
+                  topTitles:
+                      const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  rightTitles:
+                      const AxisTitles(sideTitles: SideTitles(showTitles: false)),
                 ),
-                leftTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: 40,
-                    getTitlesWidget: (value, meta) {
-                      return Text(
-                        '${value.toInt()}%',
-                        style: const TextStyle(fontSize: 10),
-                      );
-                    },
-                  ),
-                ),
-                topTitles:
-                    const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                rightTitles:
-                    const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                gridData: const FlGridData(show: false),
+                borderData: FlBorderData(show: false),
+                barGroups: propertyAnalytics.asMap().entries.map((entry) {
+                  return BarChartGroupData(
+                    x: entry.key,
+                    barRods: [
+                      BarChartRodData(
+                        toY: entry.value.occupancyRate,
+                        color: entry.value.occupancyRate > 80
+                            ? Colors.green
+                            : (entry.value.occupancyRate > 50
+                                ? Colors.orange
+                                : Colors.red),
+                        width: 16,
+                        borderRadius:
+                            const BorderRadius.vertical(top: Radius.circular(4)),
+                      )
+                    ],
+                  );
+                }).toList(),
               ),
-              gridData: const FlGridData(show: false),
-              borderData: FlBorderData(show: false),
-              barGroups: propertyAnalytics.asMap().entries.map((entry) {
-                return BarChartGroupData(
-                  x: entry.key,
-                  barRods: [
-                    BarChartRodData(
-                      toY: entry.value.occupancyRate,
-                      color: entry.value.occupancyRate > 80
-                          ? Colors.green
-                          : (entry.value.occupancyRate > 50
-                              ? Colors.orange
-                              : Colors.red),
-                      width: 16,
-                      borderRadius:
-                          const BorderRadius.vertical(top: Radius.circular(4)),
-                    )
-                  ],
-                );
-              }).toList(),
             ),
           ),
         ),

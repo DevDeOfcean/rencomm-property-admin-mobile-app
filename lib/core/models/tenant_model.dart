@@ -31,6 +31,7 @@ class TenantModel extends Equatable {
   final Financials? financials;
   final DateTime? lastPaymentDate;
   final List<LeaseModel>? leaseList;
+  final LeaseModel? renewalLease;
   final List<TenantAmenityModel>? amenities;
   final String? createdById;
   final String? createdByName;
@@ -57,6 +58,7 @@ class TenantModel extends Equatable {
     this.financials,
     this.lastPaymentDate,
     this.leaseList,
+    this.renewalLease,
     this.amenities,
     this.createdById,
     this.createdByName,
@@ -129,6 +131,9 @@ class TenantModel extends Equatable {
       leaseList: json['leases'] != null
           ? (json['leases'] as List).map((l) => LeaseModel.fromJson(l)).toList()
           : null,
+      renewalLease: json['renewalLease'] != null
+          ? LeaseModel.fromJson(json['renewalLease'])
+          : null,
       amenities: json['amenities'] != null
           ? (json['amenities'] as List)
               .map((a) => TenantAmenityModel.fromJson(a))
@@ -162,6 +167,7 @@ class TenantModel extends Equatable {
       'assignedRoom': assignedRoom?.toJson(),
       'financials': financials?.toJson(),
       'leases': leaseList?.map((l) => l.toJson()).toList(),
+      'renewalLease': renewalLease?.toJson(),
       'amenities': amenities?.map((a) => a.toJson()).toList(),
     };
   }
@@ -189,6 +195,7 @@ class TenantModel extends Equatable {
         financials,
         lastPaymentDate,
         leaseList,
+        renewalLease,
         amenities,
         createdById,
         createdByName,

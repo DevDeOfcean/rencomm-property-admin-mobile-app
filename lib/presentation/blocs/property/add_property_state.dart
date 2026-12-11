@@ -13,20 +13,22 @@ class AddPropertyState extends Equatable {
   final String city;
   final String pincode;
   final String currency;
-  final List<XFile> images;
-  
+  final List<String> existingMedia;
+  final List<XFile> selectedMedia;
+
   final int numFloors;
   final int unitsPerFloor;
   final List<Map<String, dynamic>> buildingFloors;
-  
+
   final List<Map<String, dynamic>> propertyExpenses;
-  
+
   final String? managerName;
   final String? managerPhone;
   final String? managerEmail;
 
   final List<String> availableRoomTypes;
   final List<String> amenities;
+  final Map<String, String> amenityIcons;
 
   final String? errorMessage;
 
@@ -43,7 +45,8 @@ class AddPropertyState extends Equatable {
     this.city = '',
     this.pincode = '',
     this.currency = 'QAR',
-    this.images = const [],
+    this.existingMedia = const [],
+    this.selectedMedia = const [],
     this.numFloors = 1,
     this.unitsPerFloor = 1,
     this.buildingFloors = const [],
@@ -60,6 +63,7 @@ class AddPropertyState extends Equatable {
       'Standard',
     ],
     this.amenities = const [],
+    this.amenityIcons = const {},
     this.errorMessage,
   });
 
@@ -76,7 +80,8 @@ class AddPropertyState extends Equatable {
     String? city,
     String? pincode,
     String? currency,
-    List<XFile>? images,
+    List<String>? existingMedia,
+    List<XFile>? selectedMedia,
     int? numFloors,
     int? unitsPerFloor,
     List<Map<String, dynamic>>? buildingFloors,
@@ -86,6 +91,7 @@ class AddPropertyState extends Equatable {
     String? managerEmail,
     List<String>? availableRoomTypes,
     List<String>? amenities,
+    Map<String, String>? amenityIcons,
     String? errorMessage,
   }) {
     return AddPropertyState(
@@ -101,7 +107,8 @@ class AddPropertyState extends Equatable {
       city: city ?? this.city,
       pincode: pincode ?? this.pincode,
       currency: currency ?? this.currency,
-      images: images ?? this.images,
+      existingMedia: existingMedia ?? this.existingMedia,
+      selectedMedia: selectedMedia ?? this.selectedMedia,
       numFloors: numFloors ?? this.numFloors,
       unitsPerFloor: unitsPerFloor ?? this.unitsPerFloor,
       buildingFloors: buildingFloors ?? this.buildingFloors,
@@ -111,13 +118,37 @@ class AddPropertyState extends Equatable {
       managerEmail: managerEmail ?? this.managerEmail,
       availableRoomTypes: availableRoomTypes ?? this.availableRoomTypes,
       amenities: amenities ?? this.amenities,
-      errorMessage: errorMessage ?? this.errorMessage,
+      amenityIcons: amenityIcons ?? this.amenityIcons,
+      errorMessage: errorMessage,
     );
   }
 
   @override
   List<Object?> get props => [
-        currentStep, name, selectedType, description, address, lat, long, country, stateText, city, pincode, currency, images,
-        numFloors, unitsPerFloor, buildingFloors, propertyExpenses, managerName, managerPhone, managerEmail, availableRoomTypes, amenities, errorMessage,
+        currentStep,
+        name,
+        selectedType,
+        description,
+        address,
+        lat,
+        long,
+        country,
+        stateText,
+        city,
+        pincode,
+        currency,
+        existingMedia,
+        selectedMedia,
+        numFloors,
+        unitsPerFloor,
+        buildingFloors,
+        propertyExpenses,
+        managerName,
+        managerPhone,
+        managerEmail,
+        availableRoomTypes,
+        amenities,
+        amenityIcons,
+        errorMessage,
       ];
 }

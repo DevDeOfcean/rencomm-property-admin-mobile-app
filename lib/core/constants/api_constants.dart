@@ -3,8 +3,11 @@ class ApiConstants {
   // Use 192.168.1.3 for Physical Device connected to the same Wi-Fi
   // Primary: Direct USB reverse tunnel (127.0.0.1:5001)
   static const String usbServerUrl = 'http://127.0.0.1:5001';
-  // Fallback: Local Wi-Fi LAN IP (192.168.1.6:5001)
-  static const String wifiServerUrl = 'http://192.168.1.6:5001';
+  // The launch script supplies the current development machine Wi-Fi address.
+  static const String wifiServerUrl = String.fromEnvironment(
+    'API_WIFI_SERVER_URL',
+    defaultValue: 'http://192.168.1.7:5001',
+  );
 
   static String serverUrl = usbServerUrl;
 
@@ -24,6 +27,10 @@ class ApiConstants {
   static const String logout = '/auth/logout';
   static const String getMe = '/auth/me';
   static const String refreshToken = '/auth/refresh';
+  static const String propertyAdminRegister = '/auth/property-admin/register';
+  static const String propertyAdminLogin = '/auth/property-admin/login';
+  static const String pendingPropertyAdmin =
+      '/auth/property-admin/pending-registration';
 
   // Property endpoints
   static const String properties = '/properties';
@@ -55,6 +62,9 @@ class ApiConstants {
   // Settings endpoints
   static const String settings = '/settings';
   static const String settingsLogo = '/settings/logo';
+
+  // Advertisement endpoints
+  static const String ads = '/ads';
 
   // Headers
   static Map<String, String> getHeaders(String? token) {

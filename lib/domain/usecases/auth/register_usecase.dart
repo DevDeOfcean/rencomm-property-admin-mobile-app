@@ -10,12 +10,14 @@ class RegisterParams {
   final String email;
   final String password;
   final String? phone;
+  final String companyName;
 
   RegisterParams({
     required this.name,
     required this.email,
     required this.password,
     this.phone,
+    this.companyName = '',
   });
 }
 
@@ -32,6 +34,7 @@ class RegisterUseCase implements UseCase<User, RegisterParams> {
       params.email,
       params.password,
       params.phone,
+      params.companyName,
     );
   }
 }

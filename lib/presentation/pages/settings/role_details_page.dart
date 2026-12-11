@@ -1,6 +1,7 @@
 import 'package:admin_mobile_app/core/utils/permission_helper.dart';
 import 'package:admin_mobile_app/l10n/app_localizations.dart';
 import 'package:admin_mobile_app/presentation/blocs/staff/staff_bloc.dart';
+import '../../../core/constants/role_permissions.dart';
 import '../../blocs/role/role_bloc.dart';
 import 'add_role_page.dart';
 import 'package:flutter/material.dart';
@@ -19,47 +20,13 @@ class RoleDetailsPage extends StatefulWidget {
 }
 
 class _RoleDetailsPageState extends State<RoleDetailsPage> {
-  // Grouped permissions map (same as AddRolePage but for display)
-  final Map<String, List<String>> _groupedPermissionsMap = {
-    'Dashboard & Analytics': ['view_analytics'],
-    'Properties': [
-      'view_properties',
-      'add_properties',
-      'edit_properties',
-      'delete_properties',
-    ],
-    'Tenants': [
-      'view_tenants',
-      'add_tenants',
-      'edit_tenants',
-      'delete_tenants',
-    ],
-    'Staff': [
-      'view_staffs',
-      'add_staffs',
-      'edit_staffs',
-      'delete_staffs',
-    ],
-    'Payments': [
-      'view_payments',
-      'add_payments',
-      'edit_payments',
-      'delete_payments',
-    ],
-    'Settings': ['manage_roles', 'change_password'],
-    'Amenities': [
-      'view_amenities',
-      'add_amenities',
-      'edit_amenities',
-      'delete_amenities',
-    ],
-  };
-
   @override
   void initState() {
     super.initState();
     // Load staff to see who has this role
-    context.read<StaffBloc>().add(const LoadStaff());
+    if (PermissionHelper.hasPermission(context, 'view_staffs')) {
+      context.read<StaffBloc>().add(const LoadStaff());
+    }
   }
 
   IconData _getCategoryIcon(String category) {
@@ -74,8 +41,16 @@ class _RoleDetailsPageState extends State<RoleDetailsPage> {
         return Icons.badge;
       case 'Payments':
         return Icons.payment;
-      case 'Settings':
+      case 'Repairs & Services':
+        return Icons.build;
+      case 'Departments':
+        return Icons.business;
+      case 'Roles & Settings':
         return Icons.settings;
+      case 'Expenses':
+        return Icons.receipt_long;
+      case 'Enquiries':
+        return Icons.question_answer_outlined;
       case 'Amenities':
         return Icons.handyman;
       default:
@@ -115,7 +90,7 @@ class _RoleDetailsPageState extends State<RoleDetailsPage> {
             elevation: 0,
             iconTheme: const IconThemeData(color: Colors.black87),
             actions: [
-              if (PermissionHelper.hasPermission(context, 'manage_roles'))
+              if (PermissionHelper.hasPermission(context, 'edit_roles'))
                 IconButton(
                   icon: const Icon(Icons.edit, color: Colors.blue),
                   onPressed: () {
@@ -183,7 +158,7 @@ class _RoleDetailsPageState extends State<RoleDetailsPage> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                ..._groupedPermissionsMap.entries.map((entry) {
+                ...RolePermissions.groups.entries.map((entry) {
                   final category = entry.key;
                   final categoryPermissions = entry.value;
                   // Filter permissions that this role actually has
@@ -274,6 +249,7 @@ class _RoleDetailsPageState extends State<RoleDetailsPage> {
 
                 const SizedBox(height: 24),
 
+                if (PermissionHelper.hasPermission(context, 'view_staffs')) ...[
                 // Assigned People Section
                 Text(
                   AppLocalizations.of(context)!.assignedStaff,
@@ -371,6 +347,7 @@ class _RoleDetailsPageState extends State<RoleDetailsPage> {
                   },
                 ),
                 const SizedBox(height: 40),
+                ],
               ],
             ),
           ),

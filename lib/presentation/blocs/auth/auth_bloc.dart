@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
+import '../../../core/errors/failures.dart';
 import '../../../core/usecases/usecase.dart';
 import '../../../domain/usecases/auth/get_current_user_usecase.dart';
 import '../../../domain/usecases/auth/login_usecase.dart';
@@ -26,6 +27,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) : super(const AuthInitial()) {
     on<AuthLoginRequested>(_onLoginRequested);
     on<AuthRegisterRequested>(_onRegisterRequested);
+    on<AuthUpdatePendingRegistration>(_onUpdatePendingRegistration);
     on<AuthLogoutRequested>(_onLogoutRequested);
     on<AuthCheckRequested>(_onCheckRequested);
     on<AuthGetCurrentUser>(_onGetCurrentUser);
@@ -41,7 +43,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       password: event.password,
     ));
     result.fold(
-      (failure) => emit(AuthError(failure.message)),
+      (failure) {
+        if (failure is SubscriptionRequiredFailure) {
+          emit(AuthSubscriptionRequired(failure.message));
+        } else {
+          emit(AuthError(failure.message));
+        }
+      },
       (user) => emit(AuthAuthenticated(user)),
     );
   }
@@ -56,10 +64,29 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       email: event.email,
       password: event.password,
       phone: event.phone,
+      companyName: event.companyName,
     ));
     result.fold(
       (failure) => emit(AuthError(failure.message)),
-      (user) => emit(AuthAuthenticated(user)),
+      (user) => emit(AuthRegistrationPending(user)),
+    );
+  }
+
+  Future<void> _onUpdatePendingRegistration(
+    AuthUpdatePendingRegistration event,
+    Emitter<AuthState> emit,
+  ) async {
+    emit(const AuthLoading());
+    final result = await _authRepository.updatePendingRegistration(
+      name: event.name,
+      email: event.email,
+      phone: event.phone,
+      companyName: event.companyName,
+      password: event.password,
+    );
+    result.fold(
+      (failure) => emit(AuthError(failure.message)),
+      (user) => emit(AuthRegistrationPending(user)),
     );
   }
 

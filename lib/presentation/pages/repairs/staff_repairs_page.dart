@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/di/injection_container.dart';
 import '../../../core/models/repair_model.dart';
+import '../../../core/utils/permission_helper.dart';
 import '../../blocs/repair/repair_bloc.dart';
 import '../../blocs/repair/repair_event.dart';
 import '../../blocs/repair/repair_state.dart';
@@ -42,6 +43,7 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
         return const Color(0xFF2563EB);
       case 'rejected':
       case 'cancelled':
+      case 'timed out':
         return const Color(0xFFEF4444);
       case 'pending':
       default:
@@ -52,6 +54,7 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
   Color _getPriorityColor(String priority) {
     switch (priority.toLowerCase()) {
       case 'high':
+      case 'critical':
       case 'urgent':
         return const Color(0xFFEF4444);
       case 'medium':
@@ -81,7 +84,8 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
           elevation: 0,
           title: Row(
             children: [
-              const Icon(Icons.build_circle_rounded, color: Color(0xFF2F92D0), size: 26),
+              const Icon(Icons.build_circle_rounded,
+                  color: Color(0xFF2F92D0), size: 26),
               const SizedBox(width: 10),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,11 +141,16 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.error_outline_rounded, size: 48, color: Colors.red),
+                      const Icon(Icons.error_outline_rounded,
+                          size: 48, color: Colors.red),
                       const SizedBox(height: 12),
-                      Text('Error loading tasks', style: GoogleFonts.montserrat(fontWeight: FontWeight.bold)),
+                      Text('Error loading tasks',
+                          style: GoogleFonts.montserrat(
+                              fontWeight: FontWeight.bold)),
                       const SizedBox(height: 6),
-                      Text(state.message, textAlign: TextAlign.center, style: TextStyle(color: Colors.grey[600])),
+                      Text(state.message,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.grey[600])),
                       const SizedBox(height: 16),
                       ElevatedButton(
                         onPressed: () => _repairBloc.add(const LoadRepairs()),
@@ -165,7 +174,8 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
                   // Filter Chips Bar
                   Container(
                     color: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 10),
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
@@ -200,7 +210,8 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Icon(Icons.assignment_turned_in_outlined, size: 56, color: Colors.grey[400]),
+                                  Icon(Icons.assignment_turned_in_outlined,
+                                      size: 56, color: Colors.grey[400]),
                                   const SizedBox(height: 16),
                                   Text(
                                     _selectedFilter == 'all'
@@ -214,9 +225,11 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    'When a property admin assigns a repair ticket to you, it will appear here.',
+                                    'Tickets auto-assigned based on your department, or assigned by the property admin, will appear here.',
                                     textAlign: TextAlign.center,
-                                    style: GoogleFonts.montserrat(fontSize: 13, color: const Color(0xFF64748B)),
+                                    style: GoogleFonts.montserrat(
+                                        fontSize: 13,
+                                        color: const Color(0xFF64748B)),
                                   ),
                                 ],
                               ),
@@ -225,7 +238,8 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
                         : ListView.separated(
                             padding: const EdgeInsets.all(16),
                             itemCount: filteredRepairs.length,
-                            separatorBuilder: (context, index) => const SizedBox(height: 14),
+                            separatorBuilder: (context, index) =>
+                                const SizedBox(height: 14),
                             itemBuilder: (context, index) {
                               final repair = filteredRepairs[index];
                               return _buildTaskCard(context, repair);
@@ -288,7 +302,7 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
           border: Border.all(color: const Color(0xFFE2E8F0)),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha:0.02),
+              color: Colors.black.withValues(alpha: 0.02),
               blurRadius: 8,
               offset: const Offset(0, 2),
             ),
@@ -314,9 +328,10 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
                     ),
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: priorityColor.withValues(alpha:0.12),
+                        color: priorityColor.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
@@ -331,9 +346,10 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
                   ],
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha:0.12),
+                    color: statusColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
@@ -363,7 +379,8 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
             // Property & Unit
             Row(
               children: [
-                const Icon(Icons.location_on_outlined, size: 15, color: Color(0xFF64748B)),
+                const Icon(Icons.location_on_outlined,
+                    size: 15, color: Color(0xFF64748B)),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
@@ -405,7 +422,8 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
                     const CircleAvatar(
                       radius: 14,
                       backgroundColor: Color(0xFFF1F5F9),
-                      child: Icon(Icons.person, size: 16, color: Color(0xFF475569)),
+                      child: Icon(Icons.person,
+                          size: 16, color: Color(0xFF475569)),
                     ),
                     const SizedBox(width: 8),
                     Column(
@@ -419,10 +437,12 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
                             color: const Color(0xFF1E293B),
                           ),
                         ),
-                        if (repair.customerPhone != null && repair.customerPhone != 'N/A')
+                        if (repair.customerPhone != null &&
+                            repair.customerPhone != 'N/A')
                           Text(
                             repair.customerPhone!,
-                            style: GoogleFonts.montserrat(fontSize: 11, color: const Color(0xFF64748B)),
+                            style: GoogleFonts.montserrat(
+                                fontSize: 11, color: const Color(0xFF64748B)),
                           ),
                       ],
                     ),
@@ -430,7 +450,8 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
                         repair.customerPhone!.trim().isNotEmpty &&
                         repair.customerPhone != 'N/A')
                       IconButton(
-                        icon: const Icon(Icons.phone_rounded, color: Color(0xFF10B981), size: 18),
+                        icon: const Icon(Icons.phone_rounded,
+                            color: Color(0xFF10B981), size: 18),
                         onPressed: () => _makePhoneCall(repair.customerPhone!),
                         tooltip: 'Call Tenant',
                         padding: const EdgeInsets.only(left: 8),
@@ -440,21 +461,28 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
                 ),
 
                 // Action Pill
-                if (repair.status.toLowerCase() == 'pending')
+                if (repair.status.toLowerCase() == 'pending' &&
+                    PermissionHelper.hasPermission(context, 'edit_repairs'))
                   ElevatedButton(
                     onPressed: () {
-                      _repairBloc.add(UpdateRepairStatus(repair.id, 'In Progress'));
+                      _repairBloc
+                          .add(UpdateRepairStatus(repair.id, 'In Progress'));
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF2563EB),
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
                       elevation: 0,
                     ),
-                    child: Text('Start Work', style: GoogleFonts.montserrat(fontSize: 12, fontWeight: FontWeight.bold)),
+                    child: Text('Start Work',
+                        style: GoogleFonts.montserrat(
+                            fontSize: 12, fontWeight: FontWeight.bold)),
                   )
-                else if (repair.status.toLowerCase() == 'in progress')
+                else if (repair.status.toLowerCase() == 'in progress' &&
+                    PermissionHelper.hasPermission(context, 'edit_repairs'))
                   ElevatedButton.icon(
                     onPressed: () async {
                       final res = await Navigator.push(
@@ -469,26 +497,36 @@ class _StaffRepairsPageState extends State<StaffRepairsPage> {
                       if (res == true) _repairBloc.add(const LoadRepairs());
                     },
                     icon: const Icon(Icons.camera_alt, size: 14),
-                    label: Text('Upload Proof', style: GoogleFonts.montserrat(fontSize: 12, fontWeight: FontWeight.bold)),
+                    label: Text('Upload Proof',
+                        style: GoogleFonts.montserrat(
+                            fontSize: 12, fontWeight: FontWeight.bold)),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF10B981),
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
                       elevation: 0,
                     ),
                   )
                 else
                   Row(
                     children: [
-                      const Icon(Icons.verified_rounded, size: 16, color: Color(0xFF10B981)),
+                      Icon(
+                        repair.status.toLowerCase() == 'resolved'
+                            ? Icons.verified_rounded
+                            : Icons.info_outline,
+                        size: 16,
+                        color: _getStatusColor(repair.status),
+                      ),
                       const SizedBox(width: 4),
                       Text(
-                        'Completed',
+                        repair.status,
                         style: GoogleFonts.montserrat(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: const Color(0xFF10B981),
+                          color: _getStatusColor(repair.status),
                         ),
                       ),
                     ],
